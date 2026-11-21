@@ -14,7 +14,7 @@ export function MediaShelves({ shelves, allTitle }: { shelves: MediaShelf[]; all
   if (shelves.length === 0) return null;
   return (
     <>
-      {shelves.map(s => <MediaRail key={s.id} rail={{ id: s.id, title: s.title, items: s.items }} />)}
+      {shelves.map(s => <MediaRail key={s.id} rail={{ id: s.id, title: s.title, items: s.items, kind: 'shelf' }} />)}
       <h2 className="rail-title shelves-all">{allTitle}</h2>
     </>
   );

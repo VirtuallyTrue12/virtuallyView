@@ -56,11 +56,13 @@ function genreShelves<T extends { id: string; genres?: string[] }>(items: T[], t
 /** The shelves for a movie or show library. Titles that are not downloaded yet stay in the grid only. */
 export function buildMediaShelves<T extends ShelfItem>(kind: 'movie' | 'series', items: T[], signals: MediaSignals, limit = 20): MediaShelf<T>[] {
   const percentOf = (i: T) => signals.progress.get(i.id)?.percent ?? i.watchProgress ?? 0;
-  const isFinished = (i: T) => !!i.watched || signals.finished.has(i.id) || percentOf(i) >= 90;
+  // A show's progress is its latest episode's: finishing one episode is not finishing the show.
+  const isFinished = (i: T) => !!i.watched || signals.finished.has(i.id) || (kind === 'movie' && percentOf(i) >= 90);
+  const started = (i: T) => (kind === 'series' ? signals.progress.has(i.id) : percentOf(i) >= 3);
   const engagement = (i: T) => {
     if (signals.thumbsDown.has(i.id)) return -2;
     const p = percentOf(i);
-    return (isFinished(i) ? 3 : p >= 3 ? 1 + p / 50 : 0) + (signals.thumbsUp.has(i.id) ? 2 : 0);
+    return (isFinished(i) ? 3 : started(i) ? 1 + p / 50 : 0) + (signals.thumbsUp.has(i.id) ? 2 : 0);
   };
   const taste = tasteOf(items, mediaFeatures, engagement);
   const pool = items.filter(i => i.status === 'available' && !signals.thumbsDown.has(i.id));
@@ -68,12 +70,12 @@ export function buildMediaShelves<T extends ShelfItem>(kind: 'movie' | 'series',
   const add = (shelf: MediaShelf<T>, minimum = 1) => { if (shelf.items.length >= minimum) shelves.push({ ...shelf, items: shelf.items.slice(0, limit) }); };
   const lastAt = (i: T) => Math.max(time(signals.progress.get(i.id)?.at), time(signals.finished.get(i.id)));
 
-  const continuing = pool.filter(i => !isFinished(i) && percentOf(i) >= 3 && percentOf(i) <= 95)
+  const continuing = pool.filter(i => !isFinished(i) && started(i) && (kind === 'series' || percentOf(i) <= 95))
     .sort((a, b) => lastAt(b) - lastAt(a)).map(i => ({ ...i, watchProgress: percentOf(i) }));
   add({ id: 'continue', title: 'Continue watching', kind: 'continue', items: continuing });
 
   if (taste.size) {
-    const fresh = pool.filter(i => !isFinished(i) && percentOf(i) < 3);
+    const fresh = pool.filter(i => !isFinished(i) && !started(i));
     add({ id: 'for-you', title: 'For you', kind: 'forYou', items: fresh.map(i => ({ i, s: similarity(taste, mediaFeatures(i)) })).filter(x => x.s > FOR_YOU_MIN).sort((a, b) => b.s - a.s).map(x => x.i) });
     const anchor = items.filter(i => engagement(i) >= 1).sort((a, b) => lastAt(b) - lastAt(a))[0];
     if (anchor) {

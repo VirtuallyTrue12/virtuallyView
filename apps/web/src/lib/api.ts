@@ -276,7 +276,7 @@ export interface MediaShelf { id: string; title: string; kind: string; items: Me
 export type Rail = {
   id: string;
   title: string;
-  kind?: 'media' | 'download' | 'ranked' | 'foryou';
+  kind?: 'media' | 'download' | 'ranked' | 'foryou' | 'shelf';
   href?: string;
   /** Set by the server when the viewer has hidden this rail (the home editor still lists it). */
   hidden?: boolean;

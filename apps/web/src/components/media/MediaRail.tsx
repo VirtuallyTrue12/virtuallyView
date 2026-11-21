@@ -72,7 +72,7 @@ export function MediaRail({ rail }: { rail: Rail }) {
             <MediaCard
               key={item.id}
               item={item as MediaItem}
-              showStatus={rail.kind !== 'foryou'}
+              showStatus={rail.kind !== 'foryou' && rail.kind !== 'shelf'}
               typeBadge={rail.kind === 'foryou' ? TYPE_LABEL[(item as MediaItem).type ?? ''] : undefined}
               progress={(item as MediaItem).watchProgress}
               to={(item as MediaItem & { href?: string }).href ?? detailPath(item as MediaItem)}

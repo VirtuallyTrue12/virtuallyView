@@ -72,6 +72,13 @@ describe('buildMediaShelves', () => {
     expect(shelf.items[0]).toMatchObject({ id: 'show1', watchProgress: 30 });
   });
 
+  test('a show whose latest episode is finished stays in Continue watching and out of For you', () => {
+    const s = { ...none(), progress: new Map([['show1', { percent: 100, at: '2024-04-01T00:00:00Z' }]]) };
+    const shelves = buildMediaShelves('series', [item('show1', ['drama']), item('show2', ['drama'])], s);
+    expect(shelves.find(x => x.id === 'continue')!.items.map(i => i.id)).toEqual(['show1']);
+    expect(shelves.find(x => x.id === 'for-you')!.items.map(i => i.id)).toEqual(['show2']);
+  });
+
   test('a collection shelf for movies, favourites for thumbs up', () => {
     const items = [item('m1', ['x'], { collection: 'Saga' }), item('m2', ['x'], { collection: 'Saga' })];
     const shelves = buildMediaShelves('movie', items, { ...none(), thumbsUp: new Set(['m1']) });
