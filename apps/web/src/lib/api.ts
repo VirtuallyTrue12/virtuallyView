@@ -270,6 +270,9 @@ export interface MediaPlaybackInfo {
   segments?: { intro?: { start: number; end: number }; credits?: { start: number } };
 }
 
+/** A personal shelf on Movies, TV shows or Music. */
+export interface MediaShelf { id: string; title: string; kind: string; items: MediaItem[] }
+
 export type Rail = {
   id: string;
   title: string;
@@ -917,6 +920,9 @@ export const api = {
   getTrailer: (id: string) => getJSON<{ youtubeId: string | null }>(`/api/media/${encodeURIComponent(id)}/trailer`),
   series: () => getJSON<SeriesItem[]>('/api/series'),
   artists: () => getJSON<MediaItem[]>('/api/artists'),
+  movieShelves: () => getJSON<{ shelves: MediaShelf[] }>('/api/movies/shelves'),
+  seriesShelves: () => getJSON<{ shelves: MediaShelf[] }>('/api/series/shelves'),
+  artistShelves: () => getJSON<{ shelves: MediaShelf[] }>('/api/artists/shelves'),
   artist: (id: string) => getJSON<MediaItem>(`/api/artists/${encodeURIComponent(id)}`),
   artistAlbums: (id: string) => getJSON<{ artistId: string; albums: AlbumItem[] }>(`/api/artists/${encodeURIComponent(id)}/albums`),
   artistTracks: (id: string) => getJSON<{ artistId: string; tracks: TrackItem[] }>(`/api/artists/${encodeURIComponent(id)}/tracks`),

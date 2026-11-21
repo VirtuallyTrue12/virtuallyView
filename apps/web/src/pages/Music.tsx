@@ -10,6 +10,7 @@ import { Dialog } from '../components/ui/Dialog';
 import { ImportExisting } from '../components/media/ImportExisting';
 import { OpenMediaFolder } from '../components/media/OpenMediaFolder';
 import { SvgIcon } from '../components/ui/SvgIcon';
+import { MediaShelves, useShelves } from '../components/media/MediaShelves';
 import { LibraryControls, useLibraryView } from '../components/media/LibraryControls';
 import { useMusicPlayer } from '../components/media/MusicProvider';
 import { libraryMix } from '../lib/instant-mix';
@@ -42,6 +43,9 @@ export default function Music() {
   const { shufflePlay } = useMusicPlayer();
   const [mixing, setMixing] = useState(false);
   const lib = useLibraryView(items, 'music');
+  const shelves = useShelves(api.artistShelves);
+  // Shelves only show on the plain library; any search, filter or sort puts the grid first.
+  const plain = !lib.filtered && lib.view.sort === 'title';
   const shuffleLibrary = async () => {
     setMixing(true);
     try {
@@ -137,6 +141,7 @@ export default function Music() {
       {!loading && items.length > 0 && (
         <section aria-label="Artists">
           {(items.length > 12 || lib.filtered) && <LibraryControls view={lib.view} setView={lib.setView} genres={lib.genres} letters={lib.letters} total={items.length} shown={lib.shown.length} onSurprise={surprise} showRuntime={false} />}
+          {plain && <MediaShelves shelves={shelves} allTitle="All artists" />}
           {lib.shown.length === 0 && <div className="empty-state">Nothing matches these filters.</div>}
           <div className="media-grid">
             {lib.shown.map(item => (

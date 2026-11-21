@@ -2,6 +2,9 @@ import { currentUserId } from '../user-context.js';
 import { matchLibrary, type BookItem } from './index.js';
 import type { BookState } from './state.js';
 import { listGutenberg, type BookResult } from './sources.js';
+import { similarity, tasteOf as sumTaste, type Features } from '../taste.js';
+
+export { similarity };
 
 // Recommendations: what a person opens, reads, finishes and favourites becomes a taste vector over subjects, authors
 // and language; shelves rank the library by how close each book is to it, and Discover looks for books that are not
@@ -17,7 +20,6 @@ export function topics(subjects: string[]): string[] {
   return [...out].slice(0, 30);
 }
 
-type Features = Map<string, number>;
 export function features(b: { subjects?: string[]; authors?: string[]; language?: string }): Features {
   const f: Features = new Map();
   const subj = topics(b.subjects ?? []);
@@ -26,10 +28,6 @@ export function features(b: { subjects?: string[]; authors?: string[]; language?
   if (b.language) f.set(`l:${b.language.toLowerCase().slice(0, 2)}`, 0.2);
   return f;
 }
-const dot = (a: Features, b: Features) => { let n = 0; for (const [k, v] of a) n += v * (b.get(k) ?? 0); return n; };
-const norm = (a: Features) => Math.sqrt(dot(a, a)) || 1;
-export const similarity = (a: Features, b: Features): number => dot(a, b) / (norm(a) * norm(b));
-
 /** How much one book says about taste: finished counts most, then progress, then having been opened, plus favourites. */
 export function engagement(state: BookState | undefined, favorite: boolean): number {
   let w = favorite ? 2 : 0;
@@ -37,16 +35,9 @@ export function engagement(state: BookState | undefined, favorite: boolean): num
   return w;
 }
 
-export function tasteOf(items: BookCard[]): Features {
-  const taste: Features = new Map();
-  for (const b of items) {
-    const w = engagement(b.percent || b.finished || b.lastOpenedAt ? { position: '', percent: b.percent, finished: b.finished, openedAt: b.lastOpenedAt, updatedAt: 0 } : undefined, b.favorite);
-    if (w > 0) for (const [k, v] of features(b)) taste.set(k, (taste.get(k) ?? 0) + w * v);
-  }
-  return taste;
-}
-
 const stateOf = (b: BookCard): BookState | undefined => (b.percent || b.finished || b.lastOpenedAt ? { position: '', percent: b.percent, finished: b.finished, openedAt: b.lastOpenedAt, updatedAt: 0 } : undefined);
+
+const tasteOf = (items: BookCard[]): Features => sumTaste(items, features, b => engagement(stateOf(b), b.favorite));
 
 /** The shelves for the library: Continue, For you, Because you read X, Recently added, More by an author, subjects. */
 export function buildShelves(items: BookCard[], limit = 20): Shelf[] {

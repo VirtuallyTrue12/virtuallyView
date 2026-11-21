@@ -8,6 +8,7 @@ import { SvgIcon } from '../components/ui/SvgIcon';
 import { ScanButton } from '../components/media/ScanButton';
 import { OpenMediaFolder } from '../components/media/OpenMediaFolder';
 import { LibraryControls, useLibraryView } from '../components/media/LibraryControls';
+import { MediaShelves, useShelves } from '../components/media/MediaShelves';
 import { LoadError, SkeletonGrid } from '../components/home/Skeletons';
 
 export default function Series() {
@@ -18,6 +19,9 @@ export default function Series() {
   const [error, setError] = useState<string | null>(null);
 
   const lib = useLibraryView(items, 'series');
+  const shelves = useShelves(api.seriesShelves);
+  // Shelves only show on the plain library; any search, filter or sort puts the grid first.
+  const plain = !lib.filtered && lib.view.sort === 'title';
   const surprise = () => {
     const pool = lib.shown.filter(i => i.status === 'available');
     const pick = (pool.length ? pool : lib.shown)[Math.floor(Math.random() * (pool.length || lib.shown.length))];
@@ -61,6 +65,8 @@ export default function Series() {
       {!loading && !error && items.length > 0 && lib.shown.length === 0 && (
         <EmptyState icon="search" title="Nothing matches these filters" action={<button className="btn btn-secondary" type="button" onClick={() => lib.setView(v => ({ ...v, query: '', state: 'all', genre: '', letter: '', studio: '', collection: '' }))}>Clear filters</button>} />
       )}
+
+      {!loading && !error && plain && <MediaShelves shelves={shelves} allTitle="All TV shows" />}
 
       {!loading && !error && lib.shown.length > 0 && (
         <div className="media-grid browse-grid">

@@ -2,6 +2,7 @@
 
 ## 0.4.0
 
+- Movies, TV shows and Music open with personal shelves above the library: Continue watching, For you, Because you watched, favourites, collections and genres, picked from what you watch, thumb and play.
 - Film and episode player on a TV remote: OK plays and pauses, up or down brings the buttons, and the arrows walk along them (subtitles, audio, quality) instead of changing the volume; Back closes an open menu.
 - Player: Retry after a playback error carries on from where it stopped instead of jumping back; a conversion that drops more than once in a film recovers by itself each time.
 - Subtitles: after a seek only the language you chose shows (the browser sometimes switched a second one on as well).

@@ -1,4 +1,6 @@
-import { currentActor } from '../services/user-context.js';
+import { all } from '../db/app-db.js';
+import { currentActor, currentUserId } from '../services/user-context.js';
+import { buildArtistShelves, buildMediaShelves, type ArtistPlay, type MediaSignals } from '../services/media-shelves.js';
 import { fetchMissingSpecials } from '../services/specials.js';
 import { detectSeries } from '../services/segments.js';
 import type { FastifyInstance } from 'fastify';
@@ -6,8 +8,8 @@ import type { Media } from '@virtuallyview/types';
 import type { RadarrAdapter, SonarrAdapter } from '@virtuallyview/integrations';
 import { getAdapter } from '../services/registry.js';
 import { getRequests } from '../services/requests.js';
-import { getWatchProgress, progressForLibrary } from '../services/progress.js';
-import { flagsForLibrary, getFlags, getThumb } from '../services/user-flags.js';
+import { allWatchProgress, getWatchProgress, progressForLibrary } from '../services/progress.js';
+import { flagSignalRows, flagsForLibrary, getFlags, getThumb } from '../services/user-flags.js';
 import { ensureCast, freshCast, getCastCache, setCastCache, type CastMember } from '../services/cast.js';
 import { seriesCast } from '../services/cast-more.js';
 import { sweepConcertMovies, withoutConcerts } from '../services/concert-movies.js';
@@ -155,7 +157,8 @@ export default async function mediaRoutes(server: FastifyInstance) {
     return withoutConcerts(items);
   };
 
-  server.get('/api/movies', async () => {
+  // The list routes and the shelves build their cards here, so a card on a shelf is the same card as in the grid.
+  const movieList = async () => {
     const items = await filmItems();
     // Local files get a stream URL on every tile, not just the hero, so card
     // hover previews can play the real file (P2-8).
@@ -163,6 +166,54 @@ export default async function mediaRoutes(server: FastifyInstance) {
       ...item,
       ...((item as { fileInfo?: { path?: string } }).fileInfo?.path ? { streamUrl: `/api/stream/${item.id}` } : {})
     }));
+  };
+  const seriesList = async () => withProgress((await safeItems(seriesAdapter)) as LibraryItem[], 'series');
+  const artistList = async () => {
+    const items = (await safeItems(artistsAdapter)) as LibraryItem[];
+    const merged = mergeRequests(items, 'artist');
+    const map = progressForLibrary('artist', merged.map(i => i.id));
+    const artistFlags = flagsForLibrary('artist', merged.map(i => i.id));
+    // Overlay the user-chosen server-side cover (if any) so the Music page and
+    // the artist detail page both show the artwork the user picked.
+    return merged.map(i => {
+      const cover = servedCover(getArtistCover(i.id)?.chosen);
+      return {
+        ...i,
+        watchProgress: map.get(i.id)?.percent ?? 0,
+        favorite: artistFlags.get(i.id)?.favorite ?? false,
+        artwork: cover ? { ...i.artwork, poster: cover } : i.artwork
+      };
+    });
+  };
+
+  server.get('/api/movies', movieList);
+  server.get('/api/series', seriesList);
+  server.get('/api/artists', artistList);
+
+  // Personal shelves from what this viewer watched, finished, thumbed and played.
+  const watchSignals = (): MediaSignals => {
+    const progress = new Map<string, { percent: number; at: string }>();
+    // Newest first, so the first row seen for a show (through its episodes) is the latest one.
+    for (const r of allWatchProgress()) {
+      const id = r.mediaType === 'movie' ? r.mediaId : r.mediaType === 'episode' ? r.context : null;
+      if (id && !progress.has(id)) progress.set(id, { percent: r.percent, at: r.updatedAt });
+    }
+    const flags = flagSignalRows();
+    return {
+      progress,
+      finished: new Map(flags.filter(r => r.watched).map(r => [r.mediaId, r.updatedAt])),
+      thumbsUp: new Set(flags.filter(r => r.thumb === 1).map(r => r.mediaId)),
+      thumbsDown: new Set(flags.filter(r => r.thumb === -1).map(r => r.mediaId))
+    };
+  };
+  server.get('/api/movies/shelves', async () => ({ shelves: buildMediaShelves('movie', await movieList(), watchSignals()) }));
+  server.get('/api/series/shelves', async () => ({ shelves: buildMediaShelves('series', await seriesList(), watchSignals()) }));
+  server.get('/api/artists/shelves', async () => {
+    const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    const plays = all<ArtistPlay>(
+      `SELECT artist_id AS artistId, artist, COUNT(*) AS plays, MAX(played_at) AS lastAt FROM music_plays
+       WHERE user_id = ? AND played_at >= ? GROUP BY COALESCE(artist_id, artist) ORDER BY plays DESC`, currentUserId(), since);
+    return { shelves: buildArtistShelves(await artistList(), plays) };
   });
 
   server.get('/api/movies/:id', async (request, reply) => {
@@ -253,29 +304,6 @@ export default async function mediaRoutes(server: FastifyInstance) {
     } catch (error) {
       return reply.code(502).send({ message: error instanceof Error ? error.message : 'Radarr is not available.' });
     }
-  });
-
-  server.get('/api/series', async () => {
-    const items = (await safeItems(seriesAdapter)) as LibraryItem[];
-    return withProgress(items, 'series');
-  });
-
-  server.get('/api/artists', async () => {
-    const items = (await safeItems(artistsAdapter)) as LibraryItem[];
-    const merged = mergeRequests(items, 'artist');
-    const map = progressForLibrary('artist', merged.map(i => i.id));
-    const artistFlags = flagsForLibrary('artist', merged.map(i => i.id));
-    // Overlay the user-chosen server-side cover (if any) so the Music page and
-    // the artist detail page both show the artwork the user picked.
-    return merged.map(i => {
-      const cover = servedCover(getArtistCover(i.id)?.chosen);
-      return {
-        ...i,
-        watchProgress: map.get(i.id)?.percent ?? 0,
-        favorite: artistFlags.get(i.id)?.favorite ?? false,
-        artwork: cover ? { ...i.artwork, poster: cover } : i.artwork
-      };
-    });
   });
 
   server.get('/api/series/:id', async (request, reply) => {

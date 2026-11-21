@@ -1072,6 +1072,25 @@ describe('phones, band members and troubleshooting', () => {
     expect(errors).toEqual([]);
   });
 
+  it('shows personal shelves above the Movies grid and hides them while filtering', async () => {
+    const film = (n: number) => ({ id: `radarr-${n}`, title: `Film ${String(n).padStart(2, '0')}`, type: 'movie', status: 'available', genres: ['Drama'], year: 2000 + n, watchProgress: 0 });
+    const films = Array.from({ length: 14 }, (_, i) => film(i + 1));
+    await page.route('**/api/movies', r => r.fulfill(json(films)));
+    await page.route('**/api/movies/shelves', r => r.fulfill(json({ shelves: [
+      { id: 'for-you', title: 'For you', kind: 'forYou', items: [films[3], films[4]] },
+      { id: 'because-radarr-1', title: 'Because you watched Film 01', kind: 'because', items: [films[5]] }
+    ] })));
+    await page.goto(base + '/movies');
+    await page.getByRole('heading', { name: 'For you', level: 2 }).waitFor();
+    await page.getByRole('heading', { name: 'Because you watched Film 01', level: 2 }).waitFor();
+    await page.getByRole('heading', { name: 'All movies', level: 2 }).waitFor();
+    await page.getByRole('searchbox', { name: 'Filter this library' }).fill('Film 07');
+    await page.getByRole('heading', { name: 'For you', level: 2 }).waitFor({ state: 'detached' });
+    await page.unroute('**/api/movies/shelves');
+    await page.unroute('**/api/movies');
+    expect(errors).toEqual([]);
+  });
+
   it('lets people show only current or former members, and edit the list', async () => {
     await page.route('**/api/artists/lidarr-7', r => r.fulfill(json({ id: 'lidarr-7', title: 'Pink Floyd', type: 'artist', status: 'available', trackFileCount: 1, totalTrackCount: 1, albumCount: 1, genres: [], overview: '' })));
     await page.route('**/api/artists/lidarr-7/albums', r => r.fulfill(json({ artistId: 'lidarr-7', albums: [] })));

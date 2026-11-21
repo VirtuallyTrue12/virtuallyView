@@ -552,6 +552,8 @@ a { color: inherit; text-decoration: none; }
   margin: 0;
 }
 
+.shelves-all { margin: var(--spacing-xl, 2rem) 0 var(--spacing-md); }
+
 .rail-scroll {
   display: flex;
   gap: var(--spacing-md);
