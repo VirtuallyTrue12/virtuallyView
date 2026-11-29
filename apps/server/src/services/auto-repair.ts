@@ -3,7 +3,8 @@ import { helperAction, helperStartAll, helperStatus } from './host-helper.js';
 import { runTroubleshooting, type Check } from './troubleshoot.js';
 import { runDoctor } from './download-doctor.js';
 import { getServerSettings } from './server-settings.js';
-import { loadServiceConfig } from './registry.js';
+import { getAdapter, loadServiceConfig } from './registry.js';
+import type { ProwlarrAdapter } from '@virtuallyview/integrations';
 
 /**
  * "Fix everything": one press does every repair the server can do by itself, in a sensible order,
@@ -206,6 +207,44 @@ export function startFix(): FixJob {
   return job;
 }
 
+/**
+ * Wakes Prowlarr's resting sources when a third or more of the enabled ones rest. One is tested first: if it
+ * fails, the way out (the VPN) is still down and testing the rest would only make them rest longer.
+ * Returns how many answered again.
+ */
+export async function wakeRestingSources(prowlarr: Pick<ProwlarrAdapter, 'listIndexers' | 'testIndexer'>, budgetMs = 10 * 60_000): Promise<number> {
+  const enabled = (await prowlarr.listIndexers()).filter(i => i.enabled);
+  const resting = enabled.filter(i => i.failingUntil);
+  if (!resting.length || resting.length * 3 < enabled.length) return 0;
+  const until = Date.now() + budgetMs;
+  if (!(await prowlarr.testIndexer(resting[0]!.id)).success) return 0;
+  let revived = 1;
+  for (const source of resting.slice(1)) {
+    if (Date.now() > until) break;
+    if ((await prowlarr.testIndexer(source.id)).success) revived++;
+  }
+  return revived;
+}
+
+let waking = false;
+let lastWake = 0;
+let wakeReport: string[] = [];
+/** Starts a wake-up in the background (one at a time, at most every 30 minutes); its report arrives with a later heal. */
+export function wakeInBackground(): boolean {
+  if (waking || Date.now() - lastWake < 30 * 60_000) return false;
+  waking = true;
+  lastWake = Date.now();
+  void (async () => {
+    try {
+      const n = await wakeRestingSources(getAdapter('prowlarr') as unknown as ProwlarrAdapter);
+      if (!n) return;
+      wakeReport.push(`${n} resting search source${n === 1 ? '' : 's'}`);
+      wakeReport.push(...(await retestArrSources(true)).map(name => `${name} search sources`));
+    } finally { waking = false; }
+  })().catch(() => undefined);
+  return true;
+}
+
 let lastHeal = 0;
 /**
  * The quiet version, on a timer: start what stopped (after a reboot or a sleep), and wake search sources that
@@ -219,7 +258,10 @@ export async function healQuietly(): Promise<string[]> {
   const r = await helperStartAll();
   const started = r.ok ? r.data?.started ?? [] : [];
   const revived = await retestArrSources().catch(() => [] as string[]);
-  return [...started, ...revived.map(name => `${name} search sources`)];
+  wakeInBackground();
+  const woke = wakeReport;
+  wakeReport = [];
+  return [...started, ...revived.map(name => `${name} search sources`), ...woke];
 }
 
 export function startAutoHeal(): void {

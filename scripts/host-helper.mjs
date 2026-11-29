@@ -90,7 +90,15 @@ http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/start-all') {
       // The setup run is a one-shot that is meant to be stopped; it is started on purpose, never here.
-      const stopped = (await containers()).filter(c => c.state !== 'running' && c.service !== 'provision');
+      const all = (await containers()).filter(c => c.service !== 'provision');
+      // After a reboot podman can list a container as running although its process is gone: it answers /top with "is not running".
+      const dead = [];
+      for (const c of all.filter(c => c.state === 'running')) {
+        const top = await docker('GET', `/containers/${c.id}/top`);
+        if (top.status === 500 && top.body.includes('is not running')) dead.push(c);
+      }
+      for (const c of dead) await docker('POST', `/containers/${c.id}/stop?t=2`);
+      const stopped = [...all.filter(c => c.state !== 'running'), ...dead];
       for (const c of stopped) await docker('POST', `/containers/${c.id}/start`);
       return send(res, 200, { ok: true, started: stopped.map(c => c.service) });
     }

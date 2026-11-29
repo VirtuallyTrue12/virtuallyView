@@ -1,4 +1,13 @@
-import { describe, expect, it } from 'vitest';
+process.env.VV_DATA_DIR = mkdtempSync(resolve(tmpdir(), 'vv-doctor-'));
+const mocks = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, retry: vi.fn(async () => ({ success: true, message: 'ok' })), notify: vi.fn() }));
+vi.mock('../../apps/server/src/services/real-downloads.js', async orig => ({ ...(await orig<object>()), getDownloadsDetailed: async () => ({ rows: mocks.rows, answered: new Set(['radarr']) }) }));
+vi.mock('../../apps/server/src/services/retry.js', () => ({ retryDownload: mocks.retry }));
+vi.mock('../../apps/server/src/services/notifications.js', () => ({ notify: mocks.notify }));
+vi.mock('../../apps/server/src/services/registry.js', () => ({ getAdapter: () => ({ connectionStatus: async () => ({ status: 'connected' }) }) }));
+import { describe, expect, it, vi } from 'vitest';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
 import { classify, GRACE_MINUTES } from '../../apps/server/src/services/download-doctor.js';
 import { normalizeStatus } from '../../apps/server/src/services/real-downloads.js';
 
@@ -38,4 +47,28 @@ describe('download doctor: what counts as stuck', () => {
     expect(GRACE_MINUTES.import).toBeLessThan(GRACE_MINUTES.stalled);
     expect(GRACE_MINUTES.stalled).toBeLessThan(GRACE_MINUTES.metadata);
   });
+});
+
+describe('download doctor: the same release coming back', () => {
+  const stalled = (id: string, title: string) => ({ id, title, mediaId: 'album-7', status: 'stalled', message: '', progress: 0 });
+  it('replaces a release once, then gives up at once when it returns, telling an admin once', async () => {
+    const { runDoctor } = await import('../../apps/server/src/services/download-doctor.js');
+    const { run } = await import('../../apps/server/src/db/app-db.js');
+    mocks.rows = [stalled('queue-radarr-1', 'Juice WRLD - Party Never Ends')];
+    expect((await runDoctor({ force: true })).fixed).toHaveLength(1);
+    mocks.rows = [stalled('queue-radarr-2', 'Juice WRLD: Party Never Ends')];
+    const again = await runDoctor({ force: true });
+    expect(again.fixed).toHaveLength(0);
+    expect(again.gaveUp).toHaveLength(1);
+    expect(mocks.retry).toHaveBeenCalledTimes(1);
+    const before = mocks.notify.mock.calls.length;
+    await runDoctor({ force: true });
+    expect(mocks.notify.mock.calls.length).toBe(before);
+    expect(mocks.notify.mock.calls.at(-1)![0].title).toMatch(/keeps coming back/);
+    // A different release for the same title is still replaced.
+    mocks.rows = [stalled('queue-radarr-3', 'Another Edition')];
+    expect((await runDoctor({ force: true })).fixed).toHaveLength(1);
+    run('DELETE FROM download_doctor');
+  });
+  it('waits 30 minutes for metadata', () => expect(GRACE_MINUTES.metadata).toBe(30));
 });

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { carriesMedia } from '@virtuallyview/integrations';
 import type { ProwlarrAdapter, ProwlarrIndexerDefinition, RadarrAdapter, SonarrAdapter, LidarrAdapter } from '@virtuallyview/integrations';
 import { getAdapter } from '../services/registry.js';
 import { getRequests } from '../services/requests.js';
@@ -22,7 +23,7 @@ export default async function indexerRoutes(server: FastifyInstance) {
     try {
       const have = new Set((await prowlarr().listIndexers()).map(i => i.definitionName));
       catalogCache = { at: Date.now(), items: await prowlarr().indexerCatalog() };
-      todo = catalogCache.items.filter(d => d.privacy === 'public' && !d.adult && !have.has(d.definitionName)).map(d => d.definitionName);
+      todo = catalogCache.items.filter(d => d.privacy === 'public' && !d.adult && carriesMedia(d.categories) && !have.has(d.definitionName)).map(d => d.definitionName);
     } catch (error) {
       return reply.code(502).send({ message: error instanceof Error ? error.message : 'Prowlarr is not reachable.' });
     }

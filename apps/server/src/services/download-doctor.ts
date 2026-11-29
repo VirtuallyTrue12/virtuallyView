@@ -27,7 +27,8 @@ import { unpackArchives } from './archives.js';
 export type Trouble = 'stalled' | 'metadata' | 'import' | 'other';
 export interface DoctorEntry { id: string; title: string; kind: Trouble; since: string; fixAt: string | null; gaveUp: boolean; needsYou: string | null }
 
-export const GRACE_MINUTES: Record<Trouble, number> = { stalled: 25, metadata: 90, import: 20, other: 60 };
+// qBittorrent runs outside the VPN now: a magnet with any peer has its metadata within minutes.
+export const GRACE_MINUTES: Record<Trouble, number> = { stalled: 25, metadata: 30, import: 20, other: 60 };
 export const MAX_FIXES_PER_DAY = 3;
 const TICK_MS = 5 * 60_000;
 
@@ -52,7 +53,8 @@ export function classify(row: Pick<QueueItem, 'status' | 'message' | 'progress'>
 }
 
 
-const titleKey = (row: QueueItem) => (row.mediaId ?? row.title).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, 80);
+const normalise = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, 80);
+const titleKey = (row: QueueItem) => normalise(row.mediaId ?? row.title);
 const since = (iso: string) => (Date.now() - Date.parse(iso)) / 60_000;
 
 async function downloaderHealthy(): Promise<boolean> {
@@ -100,6 +102,14 @@ export async function runDoctor(options: { force?: boolean } = {}): Promise<Doct
       if (!options.force && waited < GRACE_MINUTES[c.kind]) { result.waiting++; continue; }
 
       const key = titleKey(row);
+      const release = normalise(row.title);
+      // Some sources (Internet Archive) are not matched by the blocklist, so the media manager grabs the same release again.
+      if (get('SELECT 1 FROM download_rejected WHERE title_key = ? AND release_key = ?', key, release)) {
+        run('UPDATE download_doctor SET gave_up = 1 WHERE key = ?', row.id);
+        result.gaveUp.push(row.title);
+        notify({ type: 'downloads.fixed', role: 'admin', title: `The same release of "${row.title}" keeps coming back`, body: 'The media manager keeps picking a release that was already rejected. Pick another one by hand in Requests, or remove the title.', link: '/downloads' });
+        continue;
+      }
       const recent = get<{ n: number }>("SELECT COUNT(*) AS n FROM download_fixes WHERE title_key = ? AND at > ?", key, new Date(Date.now() - 86_400_000).toISOString())?.n ?? 0;
       if (recent >= MAX_FIXES_PER_DAY) {
         run('UPDATE download_doctor SET gave_up = 1 WHERE key = ?', row.id);
@@ -109,6 +119,7 @@ export async function runDoctor(options: { force?: boolean } = {}): Promise<Doct
       }
       const outcome = await retryDownload(row.id);
       if (outcome.success) {
+        run('INSERT OR IGNORE INTO download_rejected (title_key, release_key, at) VALUES (?, ?, ?)', key, release, now);
         run('INSERT INTO download_fixes (title_key, title, kind, at) VALUES (?, ?, ?, ?)', key, row.title.slice(0, 160), c.kind, now);
         run('DELETE FROM download_doctor WHERE key = ?', row.id);
         result.fixed.push(row.title);

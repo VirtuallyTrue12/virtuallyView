@@ -142,6 +142,13 @@ function open(): DatabaseSync {
       at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS download_rejected (
+      title_key TEXT NOT NULL,
+      release_key TEXT NOT NULL,
+      at TEXT NOT NULL,
+      PRIMARY KEY (title_key, release_key)
+    );
+
     CREATE TABLE IF NOT EXISTS live_recent (
       user_id TEXT NOT NULL,
       channel_id TEXT NOT NULL,

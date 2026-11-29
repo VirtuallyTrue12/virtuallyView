@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProwlarrAdapter } from '@virtuallyview/integrations';
-import { explainIndexerError, isAdultIndexer } from '../../packages/integrations/src/adapters/ProwlarrAdapter';
+import { carriesMedia, explainIndexerError, isAdultIndexer } from '../../packages/integrations/src/adapters/ProwlarrAdapter';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -100,5 +100,14 @@ describe('add errors in plain words', () => {
     expect(explainIndexerError("Unable to connect to indexer. This is typically caused by DNS/SSL issues. See: \\u0027https://wiki\\u0027 The SSL connection could not be established, see inner exception.")).toMatch(/secure connection .* cut off/);
     expect(explainIndexerError('Http request timed out')).toMatch(/not answering/);
     expect(explainIndexerError('something new')).toBe('Prowlarr could not add it: something new');
+  });
+});
+
+describe('Add all public sources: only sources that carry media', () => {
+  it('skips known categories without movies, audio, TV or books; keeps unknown ones', () => {
+    expect(carriesMedia([4000, 8000])).toBe(false);
+    expect(carriesMedia([4000, 5000])).toBe(true);
+    expect(carriesMedia([7000])).toBe(true);
+    expect(carriesMedia(undefined)).toBe(true);
   });
 });

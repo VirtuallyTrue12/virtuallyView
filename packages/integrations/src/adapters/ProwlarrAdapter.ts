@@ -20,7 +20,12 @@ export interface ProwlarrIndexerDefinition {
   definitionName: string; name: string; protocol: string; privacy: string; language: string; description: string;
   /** Adult (18+) content only: kept apart in the list so nobody adds one by accident. */
   adult: boolean;
+  /** Top-level categories it carries, when the definition says. */
+  categories?: number[];
 }
+
+/** False only when the categories are known and include no movies, music, TV or books. */
+export const carriesMedia = (categories?: number[]): boolean => !categories || categories.some(c => [2000, 3000, 5000, 7000].includes(c));
 
 /** Prowlarr's connection errors, in words a person can act on. */
 export function explainIndexerError(raw: string): string {
@@ -116,6 +121,7 @@ export class ProwlarrAdapter implements IntegrationAdapter<{ url: string; apiKey
       definitionName: String(r.definitionName ?? r.implementationName ?? ''), name: String(r.name ?? r.definitionName ?? ''),
       protocol: String(r.protocol ?? ''), privacy: String(r.privacy ?? ''), language: String(r.language ?? ''),
       description: String(r.description ?? ''),
+      ...(topCategories(r) ? { categories: topCategories(r) } : {}),
       adult: isAdultIndexer(String(r.name ?? ''), String(r.description ?? ''),
         ((r.capabilities as { categories?: Array<{ id?: number }> } | undefined)?.categories ?? []).map(c => Number(c.id)).filter(Number.isFinite))
     })).filter(d => d.definitionName);
