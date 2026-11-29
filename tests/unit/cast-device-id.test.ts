@@ -3,10 +3,10 @@ import { castDevice } from '../../apps/server/src/services/dlna.js';
 
 describe('a TV found again after a power cut', () => {
   it('keeps its id when the router gives it a new address', () => {
-    const before = castDevice('192.168.0.109', 'Living Room TV', 'uuid:c714f872');
-    const after = castDevice('192.168.0.142', 'Living Room TV', 'uuid:c714f872');
+    const before = castDevice('192.168.1.20', 'Living Room TV', 'uuid:0a1b2c3d');
+    const after = castDevice('192.168.1.21', 'Living Room TV', 'uuid:0a1b2c3d');
     expect(after.id).toBe(before.id);
-    expect(after.host).toBe('192.168.0.142');
+    expect(after.host).toBe('192.168.1.21');
   });
 
   it('tells two TVs apart', () => {
