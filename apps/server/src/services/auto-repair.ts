@@ -208,19 +208,20 @@ export function startFix(): FixJob {
 }
 
 /**
- * Wakes Prowlarr's resting sources when a third or more of the enabled ones rest. One is tested first: if it
- * fails, the way out (the VPN) is still down and testing the rest would only make them rest longer.
- * Returns how many answered again.
+ * Wakes Prowlarr's resting sources when a third or more of the enabled ones rest. Up to three are probed first
+ * (one may be a site that is simply gone): if none answers, the way out (the VPN) is still down and testing the
+ * rest would only make them rest longer. Returns how many answered again.
  */
 export async function wakeRestingSources(prowlarr: Pick<ProwlarrAdapter, 'listIndexers' | 'testIndexer'>, budgetMs = 10 * 60_000): Promise<number> {
   const enabled = (await prowlarr.listIndexers()).filter(i => i.enabled);
   const resting = enabled.filter(i => i.failingUntil);
   if (!resting.length || resting.length * 3 < enabled.length) return 0;
   const until = Date.now() + budgetMs;
-  if (!(await prowlarr.testIndexer(resting[0]!.id)).success) return 0;
-  let revived = 1;
-  for (const source of resting.slice(1)) {
-    if (Date.now() > until) break;
+  let revived = 0;
+  let tried = 0;
+  for (const source of resting) {
+    if (Date.now() > until || (revived === 0 && tried === 3)) break;
+    tried++;
     if ((await prowlarr.testIndexer(source.id)).success) revived++;
   }
   return revived;

@@ -50,13 +50,14 @@ describe('download doctor: what counts as stuck', () => {
 });
 
 describe('download doctor: the same release coming back', () => {
-  const stalled = (id: string, title: string) => ({ id, title, mediaId: 'album-7', status: 'stalled', message: '', progress: 0 });
+  // As the queue gives them: the shown title is cleaned, the raw release name is kept beside it.
+  const stalled = (id: string, rawTitle: string, title = 'Juice WRLD Party Never Ends') => ({ id, title, rawTitle, mediaId: 'album-7', status: 'stalled', message: '', progress: 0 });
   it('replaces a release once, then gives up at once when it returns, telling an admin once', async () => {
     const { runDoctor } = await import('../../apps/server/src/services/download-doctor.js');
     const { run } = await import('../../apps/server/src/db/app-db.js');
     mocks.rows = [stalled('queue-radarr-1', 'Juice WRLD - Party Never Ends')];
     expect((await runDoctor({ force: true })).fixed).toHaveLength(1);
-    mocks.rows = [stalled('queue-radarr-2', 'Juice WRLD: Party Never Ends')];
+    mocks.rows = [stalled('queue-radarr-2', 'Juice WRLD - Party Never Ends')];
     const again = await runDoctor({ force: true });
     expect(again.fixed).toHaveLength(0);
     expect(again.gaveUp).toHaveLength(1);
@@ -65,8 +66,8 @@ describe('download doctor: the same release coming back', () => {
     await runDoctor({ force: true });
     expect(mocks.notify.mock.calls.length).toBe(before);
     expect(mocks.notify.mock.calls.at(-1)![0].title).toMatch(/keeps coming back/);
-    // A different release for the same title is still replaced.
-    mocks.rows = [stalled('queue-radarr-3', 'Another Edition')];
+    // A different release of the same title (same cleaned name) is still replaced.
+    mocks.rows = [stalled('queue-radarr-3', 'Juice.WRLD.Party.Never.Ends.2020.FLAC')];
     expect((await runDoctor({ force: true })).fixed).toHaveLength(1);
     run('DELETE FROM download_doctor');
   });

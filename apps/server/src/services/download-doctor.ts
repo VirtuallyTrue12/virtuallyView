@@ -102,7 +102,8 @@ export async function runDoctor(options: { force?: boolean } = {}): Promise<Doct
       if (!options.force && waited < GRACE_MINUTES[c.kind]) { result.waiting++; continue; }
 
       const key = titleKey(row);
-      const release = normalise(row.title);
+      // The raw release name: the shown title is cleaned, so every release of one film looks the same there.
+      const release = (row.rawTitle ?? row.title).toLowerCase().trim();
       // Some sources (Internet Archive) are not matched by the blocklist, so the media manager grabs the same release again.
       if (get('SELECT 1 FROM download_rejected WHERE title_key = ? AND release_key = ?', key, release)) {
         run('UPDATE download_doctor SET gave_up = 1 WHERE key = ?', row.id);

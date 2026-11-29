@@ -24,10 +24,15 @@ describe('waking resting search sources', () => {
     listIndexers: async () => list as never,
     testIndexer: vi.fn(async (id: number) => ({ success: passes(id), message: '' }))
   });
-  it('a failing probe tests nothing else', async () => {
-    const p = make([src(1, true), src(2, true), src(3, true)], () => false);
+  it('three failing probes test nothing else', async () => {
+    const p = make([1, 2, 3, 4, 5].map(id => src(id, true)), () => false);
     expect(await wakeRestingSources(p)).toBe(0);
-    expect(p.testIndexer).toHaveBeenCalledTimes(1);
+    expect(p.testIndexer).toHaveBeenCalledTimes(3);
+  });
+  it('a dead site first does not stop the rest waking', async () => {
+    const p = make([1, 2, 3, 4, 5].map(id => src(id, true)), id => id !== 1);
+    expect(await wakeRestingSources(p)).toBe(4);
+    expect(p.testIndexer).toHaveBeenCalledTimes(5);
   });
   it('a passing probe tests the rest one by one', async () => {
     const p = make([src(1, true), src(2, true), src(3, true)], id => id !== 3);

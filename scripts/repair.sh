@@ -103,7 +103,7 @@ while read -r name; do
   if $ENGINE top "$name" 2>&1 | grep -q 'is not running'; then
     $ENGINE stop -t 2 "$name" >/dev/null 2>&1; $ENGINE start "$name" >/dev/null 2>&1 && { ok "Revived $name (it was listed as running but was dead)"; FIXED=$((FIXED+1)); }
   fi
-done < <($ENGINE ps ${PROJ:+--filter "label=com.docker.compose.project=$PROJ"} --format '{{.Names}}' 2>/dev/null | grep -E '(^|-)(radarr|sonarr|prowlarr|lidarr|bazarr|qbittorrent|nzbget|flaresolverr|ollama|tor|kiwix|audiobookshelf|kavita|immich-server|immich-machine-learning|gluetun|vpngate-config|ytdlp|watchtower)-1$')
+done < <($ENGINE ps ${PROJ:+--filter "label=com.docker.compose.project=$PROJ"} --format '{{.Names}}' 2>/dev/null | grep -E '(^|-)(radarr|sonarr|prowlarr|lidarr|bazarr|qbittorrent|nzbget|flaresolverr|ollama|tor|kiwix|audiobookshelf|kavita|immich-server|immich-machine-learning|gluetun|vpn|vpngate-config|ytdlp|watchtower)-1$')
 say "Bringing everything up"
 "${COMPOSE[@]}" "${FILES[@]}" up -d 2>&1 | grep -Ev 'nodocker|external compose provider|^$' | tail -8
 "${COMPOSE[@]}" "${FILES[@]}" ps --format '{{.Name}} {{.Status}}' 2>/dev/null | grep -Ei 'unhealthy|exited|created' | while read -r line; do warn "$line"; done
