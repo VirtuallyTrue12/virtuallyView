@@ -45,6 +45,13 @@ if [ "$ROOTLESS_PODMAN" = 1 ]; then
   if systemctl --user list-unit-files podman-restart.service >/dev/null 2>&1 && ! systemctl --user is-enabled podman-restart.service >/dev/null 2>&1; then
     systemctl --user enable --now podman-restart.service >/dev/null 2>&1 && { ok "Services now come back after a reboot"; FIXED=$((FIXED+1)); }
   fi
+  # One container failing to start at boot fails podman-restart, and systemd then stops every container it started.
+  KEEP_GOING="$HOME/.config/systemd/user/podman-restart.service.d/keep-going.conf"
+  START_LINE=$(systemctl --user cat podman-restart.service 2>/dev/null | grep -m1 '^ExecStart=')
+  if [ -n "$START_LINE" ] && [ ! -f "$KEEP_GOING" ]; then
+    mkdir -p "${KEEP_GOING%/*}" && printf '[Service]\nExecStart=\nExecStart=-%s\n' "${START_LINE#ExecStart=}" > "$KEEP_GOING" \
+      && systemctl --user daemon-reload && { ok "One service failing at boot no longer stops the rest"; FIXED=$((FIXED+1)); }
+  fi
   if command -v loginctl >/dev/null 2>&1 && [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" = no ]; then
     if sudo_ok; then sudo loginctl enable-linger "$USER" && { ok "Services keep running when you log out"; FIXED=$((FIXED+1)); }; fi
   fi

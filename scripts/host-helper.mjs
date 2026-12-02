@@ -89,8 +89,9 @@ http.createServer(async (req, res) => {
       return send(res, r.status < 300 || r.status === 304 ? 200 : 502, { ok: r.status < 300 || r.status === 304, service, action: verb });
     }
     if (req.method === 'POST' && url.pathname === '/start-all') {
-      // The setup run is a one-shot that is meant to be stopped; it is started on purpose, never here.
-      const all = (await containers()).filter(c => c.service !== 'provision');
+      // The setup run is a one-shot that is meant to be stopped; the AI model server takes gigabytes of memory, so a
+      // person who stopped it keeps it stopped. Both are started on purpose, never here.
+      const all = (await containers()).filter(c => c.service !== 'provision' && c.service !== 'ollama');
       // After a reboot podman can list a container as running although its process is gone: it answers /top with "is not running".
       const dead = [];
       for (const c of all.filter(c => c.state === 'running')) {
