@@ -67,6 +67,13 @@ describe('buildDiscoverRows', () => {
     expect(buildDiscoverRows(many, input()).find(r => r.id === 'genre-drama')?.title).toBe('More Drama');
     expect(buildDiscoverRows(many.slice(0, 3), input()).find(r => r.id === 'genre-drama')).toBeUndefined();
   });
+
+  test('a genre row opens with titles that are not already in For you', () => {
+    const many = [1, 2, 3, 4, 5, 6].map(n => cand(`d${n}`, ['drama'], { rating: 10 - n }));
+    const rows = buildDiscoverRows(many, input(undefined, { limit: 10 }));
+    expect(ids(rows, 'for-you')).toEqual(['d1', 'd2', 'd3', 'd4']);
+    expect(ids(rows, 'genre-drama')?.slice(0, 2)).toEqual(['d5', 'd6']);
+  });
 });
 
 describe('buildArtistRows', () => {

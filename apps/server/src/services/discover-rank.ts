@@ -122,7 +122,10 @@ export function buildDiscoverRows<T extends DiscoverCandidate>(candidates: T[], 
   // The two genres this profile likes most, each with the best titles in it.
   const liked = [...input.taste].filter(([k, v]) => k.startsWith('g:') && v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => k.slice(2));
   for (const g of liked) {
-    const inGenre = pool.filter(c => c.genres.some(x => x.toLowerCase() === g)).sort((a, b) => blend(sim(b), b) - blend(sim(a), a));
+    // Titles already in For you go to the back, so the row does not open with the same posters again.
+    const shown = new Set(rows.find(r => r.id === 'for-you')?.items.map(c => c.key));
+    const inGenre = pool.filter(c => c.genres.some(x => x.toLowerCase() === g))
+      .sort((a, b) => Number(shown.has(a.key)) - Number(shown.has(b.key)) || blend(sim(b), b) - blend(sim(a), a));
     add(`genre-${g}`, `More ${titled(g)}`, 'genre', withVariety(inGenre, limit), () => `Because you like ${titled(g)}`, MIN_GENRE_ROW);
   }
   return rows;
