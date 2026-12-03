@@ -8,7 +8,8 @@ type WithArt = { type?: string; artwork?: { poster?: string; backdrop?: string }
 export function ambientOf(item?: WithArt): Ambient | undefined {
   const a = item?.artwork;
   if (item?.type === 'artist') return a?.poster ? { src: a.poster, kind: 'music' } : undefined;
-  if (a?.backdrop) return { src: a.backdrop, kind: 'backdrop' };
+  // A faded wash does not need TMDB's 4K original (about 2 MB); its 1280 wide copy is a tenth of that.
+  if (a?.backdrop) return { src: a.backdrop.replace('/t/p/original/', '/t/p/w1280/'), kind: 'backdrop' };
   return a?.poster ? { src: a.poster, kind: 'poster' } : undefined;
 }
 
