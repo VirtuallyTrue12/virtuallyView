@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AmbientBackdrop, ambientOf } from '../components/media/AmbientBackdrop';
 import { MediaCard } from '../components/media/MediaCard';
 import { api, type SeriesItem } from '../lib/api';
 import { ImportExisting } from '../components/media/ImportExisting';
@@ -40,6 +41,7 @@ export default function Series() {
 
   return (
     <main className="page browse-library">
+      <AmbientBackdrop art={ambientOf(shelves[0]?.items[0] ?? lib.shown[0])} />
 
       <PageHeader
         title="TV shows"

@@ -151,3 +151,17 @@
 
 /* Kids home loading: big rounded tiles like the real ones. */
 .kids-tiles .browse-skel-poster { border-radius: 22px; }
+
+/* Ambient artwork behind library pages: strongest at the top, gone by 70% of the screen, softened at the sides.
+   The mask lets the page's own theme colour show through, so it blends with every theme. */
+.ambient {
+  position: fixed; inset: 0 0 auto 0; height: 70vh; z-index: -1; pointer-events: none; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000, rgba(0, 0, 0, 0.5) 45%, transparent), linear-gradient(to right, transparent, #000 15%, #000 85%, transparent);
+  mask-image: linear-gradient(to bottom, #000, rgba(0, 0, 0, 0.5) 45%, transparent), linear-gradient(to right, transparent, #000 15%, #000 85%, transparent);
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+}
+.ambient-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; opacity: 0; transition: opacity 600ms ease; }
+.ambient-img.is-front { opacity: 0.42; }
+.ambient-img--poster { filter: blur(32px) saturate(1.2); transform: scale(1.3); }
+.ambient-img--music { filter: blur(56px) saturate(1.7); transform: scale(1.4); }
+@media (prefers-reduced-motion: reduce) { .ambient-img { transition: none; } }

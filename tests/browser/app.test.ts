@@ -2857,6 +2857,47 @@ describe('Discover (mocked APIs)', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
+  describe('ambient background', () => {
+    const art = (c: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"><rect width="40" height="60" fill="${c}"/></svg>`)}`;
+    const withArt = (c: ReturnType<typeof card>, poster?: string) => ({ ...c, artwork: poster ? { poster } : {} });
+    const rows = (...items: Array<ReturnType<typeof withArt>>) => json({ rows: [{ id: 'for-you', title: 'For you', kind: 'forYou', items }] });
+    const src = () => page.locator('.ambient').getAttribute('data-ambient-src');
+
+    it('shows the first title art, follows the hovered card, and is gone when there is no artwork', async () => {
+      await mockApis(parent);
+      await page.route('**/api/discover/movie', r => r.fulfill(rows(withArt(heat, art('red')), withArt(dune, art('blue')))));
+      await page.goto(base + '/discover');
+      await page.waitForFunction(s => document.querySelector('.ambient')?.getAttribute('data-ambient-src') === s, art('red'));
+      await page.getByRole('link', { name: 'View Dune' }).hover();
+      await page.waitForFunction(s => document.querySelector('.ambient')?.getAttribute('data-ambient-src') === s, art('blue'));
+      expect(await src()).toBe(art('blue'));
+      await page.mouse.move(0, 0);
+      await page.waitForFunction(s => document.querySelector('.ambient')?.getAttribute('data-ambient-src') === s, art('red'));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.route('**/api/discover/movie', r => r.fulfill(rows(withArt(heat))));
+      await page.getByRole('radio', { name: 'TV shows' }).click();
+      await page.getByRole('radio', { name: 'Movies' }).click();
+      await page.getByRole('link', { name: 'View Heat' }).waitFor();
+      await page.locator('.ambient').waitFor({ state: 'detached' });
+    });
+
+    it('swaps without a fade when the person prefers reduced motion', async () => {
+      await mockApis(parent);
+      await page.route('**/api/discover/movie', r => r.fulfill(rows(withArt(heat, art('red')))));
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      try {
+        await page.goto(base + '/discover');
+        await page.locator('.ambient-img').waitFor({ state: 'attached' });
+        expect(parseFloat(await page.locator('.ambient-img').evaluate(el => getComputedStyle(el).transitionDuration))).toBeLessThan(0.01);
+      } finally {
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+      }
+      await page.reload();
+      await page.locator('.ambient-img').waitFor({ state: 'attached' });
+      expect(await page.locator('.ambient-img').evaluate(el => getComputedStyle(el).transitionDuration)).toBe('0.6s');
+    });
+  });
+
   it('opens a card to its page with a trailer, and Request sends the source ids', async () => {
     await mockApis(parent);
     await page.goto(base + '/discover');

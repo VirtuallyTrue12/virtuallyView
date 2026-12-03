@@ -2,6 +2,7 @@
 
 ## 0.4.0
 
+- Movies, TV shows, Music and Discover now have a soft, faded artwork glow behind the page that follows the title you point at or move to (the first title when nothing is selected), and Artist and Album pages get the same glow from their picture. It fades in gently, and swaps instantly if you prefer reduced motion.
 - New Discover page (Movies, TV shows, Music tabs) with titles that are not in your library yet, picked for each profile from what it watches, plays, requests and hides: For you, Because you watched, Popular now and More of the genres it likes. Open a title for its trailer (or song previews for an artist), request it in one click, or tap Not interested to hide it (with Undo). Grown-up profiles only. Genre rows open with titles that are not already in For you.
 - After a reboot on Podman, one service failing to start no longer stops all the others: `scripts/repair.sh` sets podman-restart to carry on past a failure. The AI model server is no longer started by the automatic restarts once it has been stopped, because it takes gigabytes of memory.
 - Downloads and search recover by themselves: a release that keeps coming back after being rejected is given up on (with a note to pick another by hand), dead magnets are replaced after 30 minutes instead of 90, resting search sources are woken once the VPN works again, containers left half-dead after a reboot are revived, and "Add all public sources" skips sources without movies, TV, music or books.

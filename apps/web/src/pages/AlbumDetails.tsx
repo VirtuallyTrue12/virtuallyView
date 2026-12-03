@@ -1,6 +1,7 @@
 import { itemDownloadLabel, isArriving } from '../lib/item-download';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { AmbientBackdrop } from '../components/media/AmbientBackdrop';
 import { BackButton } from '../components/layout/BackButton';
 import { api, type AlbumItem, type PlaylistTrack, type TrackItem } from '../lib/api';
 import { useMusicPlayer } from '../components/media/MusicProvider';
@@ -108,6 +109,7 @@ export default function AlbumDetails() {
 
   return (
     <main className="page">
+      <AmbientBackdrop art={album.artwork?.cover ? { src: album.artwork.cover, kind: 'music' } : undefined} />
       <BackButton to={artistHref} exact label={album.artistTitle ?? 'Music'} />
 
       <div className="album-hero">

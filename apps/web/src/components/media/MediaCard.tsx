@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { StatusPill } from './StatusPill';
 import type { MediaItem, SeriesSeason } from '../../lib/api';
+import { focusAmbient } from './AmbientBackdrop';
 import { SvgIcon } from '../ui/SvgIcon';
 import { downloadLabel, showsAsPending, useTitleDownload } from '../../lib/useDownloadProgress';
 
@@ -83,10 +84,10 @@ export function MediaCard({ item, showStatus = false, progress, to, typeBadge }:
     <article
       className="media-card"
       aria-label={item.title}
-      onPointerEnter={armPreview}
-      onPointerLeave={disarmPreview}
-      onFocus={armPreview}
-      onBlur={disarmPreview}
+      onPointerEnter={() => { armPreview(); focusAmbient(item); }}
+      onPointerLeave={() => { disarmPreview(); focusAmbient(); }}
+      onFocus={() => { armPreview(); focusAmbient(item); }}
+      onBlur={() => { disarmPreview(); focusAmbient(); }}
     >
       <div className="media-card-artwork">
         {/* A video's thumbnail is wide: shown whole on a blurred copy of itself, not cropped to a sliver. */}

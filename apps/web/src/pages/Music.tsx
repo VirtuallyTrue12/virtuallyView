@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AmbientBackdrop, ambientOf } from '../components/media/AmbientBackdrop';
 import { MediaCard } from '../components/media/MediaCard';
 import { api, type MediaItem, type PlaylistItem } from '../lib/api';
 import { BackButton } from '../components/layout/BackButton';
@@ -92,6 +93,7 @@ export default function Music() {
 
   return (
     <main className="page music-page">
+      <AmbientBackdrop art={ambientOf(shelves[0]?.items[0] ?? lib.shown[0])} />
       <BackButton to="/" label="Home" />
 
       <header className="lib-head">

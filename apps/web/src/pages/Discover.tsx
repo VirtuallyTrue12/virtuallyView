@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import './Discover.css';
+import { AmbientBackdrop, ambientOf } from '../components/media/AmbientBackdrop';
 import { MediaRail } from '../components/media/MediaRail';
 import { LoadError, SkeletonGrid } from '../components/home/Skeletons';
 import { EmptyState, PageHeader, Seg } from '../components/ui/Page';
@@ -53,6 +54,7 @@ export default function Discover() {
   const loading = !data && !error;
   return (
     <main className="page browse-library discover">
+      <AmbientBackdrop art={ambientOf(data?.rows[0]?.items[0])} />
       <PageHeader title="Discover" sub="Titles that are not in your library yet, picked for this profile" />
       <Seg<DiscoverKind> label="What to discover" value={tab} onChange={choose} options={TABS} />
       {loading && <SkeletonGrid />}

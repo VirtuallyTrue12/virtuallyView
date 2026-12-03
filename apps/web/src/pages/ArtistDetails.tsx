@@ -1,6 +1,7 @@
 import { itemDownloadLabel, isArriving } from '../lib/item-download';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AmbientBackdrop, ambientOf } from '../components/media/AmbientBackdrop';
 import { BackButton } from '../components/layout/BackButton';
 import { DownloadPanel } from '../components/media/DownloadPanel';
 import { FavoriteButton } from '../components/media/UserFlagButtons';
@@ -171,6 +172,7 @@ export default function ArtistDetails() {
 
   return (
     <main className="page artist-page">
+      <AmbientBackdrop art={ambientOf(artist ?? undefined)} />
       <BackButton to="/music" label="Music" />
 
       {missing && <div className="empty-state">This artist is not in your Music service library. It may have been removed.</div>}
