@@ -161,7 +161,7 @@ describe('Kids profiles', () => {
       ['GET', '/api/requests'], ['POST', '/api/requests'], ['GET', '/api/downloads'], ['POST', '/api/downloads/abc/retry'],
       ['GET', '/api/settings/overview'], ['GET', '/api/server-settings'], ['GET', '/api/diagnostics'], ['GET', '/api/apps'],
       ['GET', '/api/integrations'], ['GET', '/api/system/storage'], ['POST', '/api/movies/m1/search'],
-      ['POST', '/api/series/s1/specials'], ['POST', '/api/artists/a1/search'], ['POST', '/api/videos/saved'],
+      ['POST', '/api/series/s1/specials'], ['POST', '/api/series/sonarr-1/get-all'], ['POST', '/api/artists/a1/search'], ['POST', '/api/videos/saved'],
       ['POST', '/api/radio/record'], ['GET', '/api/radio/recordings'], ['GET', '/api/radio/recordings/abc/file']
     ];
     for (const [method, path] of blocked) expect(kidsBlocked(true, method, path), `${method} ${path}`).toBe(true);
