@@ -4,6 +4,7 @@ import { notify } from './notifications.js';
 import { currentActor } from './user-context.js';
 import { cinemaNotice, isStillInCinemas, type ReleaseDates } from './release-check.js';
 import { retryTitle } from './retry.js';
+import { checkWatchlist } from './watchlist.js';
 import type { ProwlarrAdapter } from '@virtuallyview/integrations';
 import type { RadarrAdapter, SonarrAdapter, LidarrAdapter } from '@virtuallyview/integrations';
 type RequestCandidate = Awaited<ReturnType<RadarrAdapter['lookupCandidates']>>[number];
@@ -819,6 +820,7 @@ export function startRequestSync(intervalMs = 15000): NodeJS.Timeout {
   let reviewing = false;
   return setInterval(() => {
     void syncRequestsWithServices().catch(() => undefined);
+    void checkWatchlist().catch(() => undefined);
     if (reviewing) return;
     reviewing = true;
     void reviewStuckSearches().catch(() => undefined).finally(() => { reviewing = false; });

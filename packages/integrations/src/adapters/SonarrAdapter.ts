@@ -5,6 +5,7 @@ import { getArrQueue, removeArrQueueItem, getArrHistory } from '../arr-common.js
 import { setMinimumSeeders, type MinimumSeedersResult } from '../indexer-seeders.js';
 import { TtlCache } from '../ttl-cache.js';
 import { sonarrRatings } from '../arr-ratings.js';
+import { artProxyUrl } from '../art-proxy.js';
 
 export interface SonarrEpisode {
   id: string;
@@ -28,6 +29,35 @@ export interface SonarrImport {
   episode: number;
   /** A better copy replacing an older one, not something new. */
   upgrade: boolean;
+}
+
+/** An episode on Sonarr's calendar, with the show it belongs to. */
+export interface CalendarEpisode {
+  seriesId: string;
+  title: string;
+  year?: number;
+  genres: string[];
+  network?: string;
+  tvMazeId?: number;
+  poster?: string;
+  seasonNumber: number;
+  episodeNumber: number;
+  airDate: string;
+}
+
+export function parseSonarrCalendar(rows: unknown): CalendarEpisode[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.flatMap((e: Record<string, any>) => {
+    const s = e?.series;
+    const airDate = e?.airDateUtc ?? e?.airDate;
+    if (!s || typeof s.title !== 'string' || !Number.isInteger(e.seasonNumber) || !Number.isInteger(e.episodeNumber) || !airDate) return [];
+    const poster = s.images?.find((i: { coverType?: string }) => i.coverType === 'poster')?.remoteUrl;
+    return [{
+      seriesId: `sonarr-${s.id}`, title: s.title, ...(s.year ? { year: s.year } : {}), genres: Array.isArray(s.genres) ? s.genres : [],
+      ...(s.network ? { network: s.network } : {}), ...(Number.isInteger(s.tvMazeId) ? { tvMazeId: s.tvMazeId } : {}),
+      ...(poster ? { poster: artProxyUrl(poster.replace('/original/', '/w500/')) } : {}), seasonNumber: e.seasonNumber, episodeNumber: e.episodeNumber, airDate
+    }];
+  });
 }
 
 export class SonarrAdapter implements IntegrationAdapter<{ url: string; apiKey: string }> {
@@ -180,6 +210,14 @@ export class SonarrAdapter implements IntegrationAdapter<{ url: string; apiKey: 
    * Episodes for one series, including whether each has a file. The dashboard
    * streams TV at the episode level because a series has no single file path.
    */
+  /** Episodes airing between the two days, for the shows in the library. */
+  async calendar(start: string, end: string): Promise<CalendarEpisode[]> {
+    const { url, apiKey } = this.requireConfig();
+    const res = await fetch(`${url}/api/v3/calendar?start=${start}&end=${end}&includeSeries=true&unmonitored=true`, { headers: { 'X-Api-Key': apiKey }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`Sonarr returned ${res.status} for its calendar.`);
+    return parseSonarrCalendar(await res.json());
+  }
+
   async getEpisodes(seriesId: string): Promise<SonarrEpisode[]> {
     const { url, apiKey } = this.requireConfig();
     const numeric = seriesId.startsWith('sonarr-') ? seriesId.slice('sonarr-'.length) : seriesId;

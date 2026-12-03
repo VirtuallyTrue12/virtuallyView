@@ -26,7 +26,7 @@ export interface DiscoverCandidate {
 }
 
 export interface Anchor { title: string; features: Features; at: number }
-export interface DiscoverRow<T> { id: string; title: string; kind: 'forYou' | 'because' | 'popular' | 'genre'; items: Array<T & { reason: string }> }
+export interface DiscoverRow<T> { id: string; title: string; kind: 'forYou' | 'because' | 'popular' | 'genre' | 'list'; items: Array<T & { reason: string }> }
 export interface DiscoverInput {
   /** Taste vector from library engagement, requests (positive) and not-interested titles (negative). */
   taste: Features;
@@ -39,7 +39,7 @@ export interface DiscoverInput {
 
 const BLEND_TASTE = 0.6;
 const BLEND_QUALITY = 0.4;
-const MIN_SIMILARITY = 0.05;
+export const MIN_SIMILARITY = 0.05;
 const BECAUSE_MIN = 0.1;
 const REASON_MIN = 0.25;
 const PER_COLLECTION = 2;

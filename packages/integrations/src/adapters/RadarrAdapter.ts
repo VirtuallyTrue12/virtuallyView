@@ -32,6 +32,11 @@ export interface DiscoverMovie {
   isPopular: boolean;
   isRecommendation: boolean;
   isExcluded: boolean;
+  /** What Radarr knows about when it comes out. */
+  status?: string;
+  inCinemas?: string;
+  digitalRelease?: string;
+  physicalRelease?: string;
 }
 
 /** Radarr's discover list rows, reduced to what Discover uses (artwork goes through the art proxy at a card-friendly size). */
@@ -59,6 +64,9 @@ export function parseDiscoverMovies(rows: unknown): DiscoverMovie[] {
       ...(raw.originalLanguage?.name ? { language: raw.originalLanguage.name } : {}),
       ...(raw.youTubeTrailerId ? { youtubeTrailerId: raw.youTubeTrailerId } : {}),
       ...(scores.length ? { rating: Math.max(...scores) } : {}),
+      ...(raw.status ? { status: raw.status } : {}),
+      ...(raw.inCinemas ? { inCinemas: raw.inCinemas } : {}), ...(raw.digitalRelease ? { digitalRelease: raw.digitalRelease } : {}),
+      ...(raw.physicalRelease ? { physicalRelease: raw.physicalRelease } : {}),
       popularity: Number(raw.popularity) || 0,
       isTrending: !!raw.isTrending, isPopular: !!raw.isPopular, isRecommendation: !!raw.isRecommendation, isExcluded: !!raw.isExcluded
     }];
@@ -111,6 +119,14 @@ export class RadarrAdapter implements IntegrationAdapter<{ url: string; apiKey: 
       if (!res.ok) throw new Error(`Radarr returned ${res.status} for its discover list.`);
       return parseDiscoverMovies(await res.json());
     });
+  }
+
+  /** Library films with a release date between the two days (Radarr's calendar). */
+  async calendar(start: string, end: string): Promise<DiscoverMovie[]> {
+    const { url, apiKey } = this.requireConfig();
+    const res = await fetch(`${url}/api/v3/calendar?start=${start}&end=${end}&unmonitored=true`, { headers: { 'X-Api-Key': apiKey }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`Radarr returned ${res.status} for its calendar.`);
+    return parseDiscoverMovies(await res.json());
   }
 
   async setMinimumSeeders(minimum: number): Promise<MinimumSeedersResult> {

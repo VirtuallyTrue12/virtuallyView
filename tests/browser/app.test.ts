@@ -2929,6 +2929,76 @@ describe('Discover (mocked APIs)', () => {
     expect(dismissed).toEqual([]);
   });
 
+  describe('My list and Coming soon', () => {
+    let saved = false;
+    const soon = (id: string, title: string, date: string, what: string, extra: Record<string, unknown> = {}) => ({ id: `movie:${id}`, type: 'movie', title, year: 2026, artwork: {}, href: `/discover/movie/${id}`, date, what, inLibrary: false, saved: false, ...extra });
+    const listed = [{ id: 'my-list', title: 'My list', kind: 'list', items: [card('movie', '700', 'Dune: Part Three', 'At home Dec 12')] }];
+
+    it('Save to My list on a film that is not out yet, and Remove undoes it', async () => {
+      await mockApis(parent);
+      saved = false;
+      await page.route('**/api/discover/movie/700', r => r.fulfill(json({ id: 'movie:700', kind: 'movie', title: 'Dune: Part Three', year: 2026, genres: ['Sci-Fi'], providerId: '700', upcoming: true, saved, hidden: false })));
+      await page.route('**/api/discover/movie/700/save', r => { saved = r.request().method() === 'POST'; return r.fulfill(json({ ok: true })); });
+      await page.goto(base + '/discover/movie/700');
+      await page.getByRole('button', { name: 'Save to My list' }).click();
+      await page.getByRole('button', { name: 'Remove from My list' }).waitFor();
+      expect(saved).toBe(true);
+      await page.getByRole('button', { name: 'Remove from My list' }).click();
+      await page.getByRole('button', { name: 'Save to My list' }).waitFor();
+      expect(saved).toBe(false);
+    });
+
+    it('a film that is already out has no Save button', async () => {
+      await mockApis(parent);
+      await page.goto(base + '/discover/movie/949');
+      await page.getByRole('heading', { name: 'Heat', level: 1 }).waitFor();
+      expect(await page.getByRole('button', { name: /My list/ }).count()).toBe(0);
+    });
+
+    it('a My list row heads the tab when something is saved', async () => {
+      await mockApis(parent);
+      await page.route('**/api/discover/movie', r => r.fulfill(json({ rows: [...listed, { id: 'popular', title: 'Popular now', kind: 'popular', items: [dune] }] })));
+      await page.goto(base + '/discover');
+      await page.getByRole('heading', { name: 'My list' }).waitFor();
+      expect(await page.locator('.rail-title').first().textContent()).toBe('My list');
+      await page.getByText('At home Dec 12').waitFor();
+    });
+
+    it('Coming soon groups releases by week and Notify me saves to My list', async () => {
+      await mockApis(parent);
+      const notified: string[] = [];
+      await page.route('**/api/discover/coming-soon', r => r.fulfill(json({ groups: [
+        { id: 'this-week', title: 'This week', items: [soon('700', 'Dune: Part Three', '2026-12-05', 'In cinemas')] },
+        { id: 'next-week', title: 'Next week', items: [soon('701', 'Heat 2', '2026-12-10', 'At home'), { ...soon('702', 'Andor', '2026-12-11', 'Season 3'), type: 'series', id: 'series:702', inLibrary: true }] },
+        { id: 'month-2026-11', title: 'December', items: [soon('703', 'Mercy', '2026-12-24', 'At home', { saved: true })] }
+      ] })));
+      await page.route(/\/api\/discover\/movie\/\d+\/save$/, r => { notified.push(`${r.request().method()} ${r.request().url().split('/').slice(-2, -1)[0]}`); return r.fulfill(json({ ok: true })); });
+      await page.goto(base + '/discover');
+      await page.getByRole('radio', { name: 'Coming soon' }).click();
+      await page.getByRole('heading', { name: 'This week' }).waitFor();
+      expect(await page.locator('.soon-group h2').allTextContents()).toEqual(['This week', 'Next week', 'December']);
+      await page.getByText('Sat, Dec 5 · In cinemas').waitFor();
+      await page.getByText('Thu, Dec 10 · At home').waitFor();
+      // A show already in the library needs no Notify me.
+      expect(await page.getByRole('button', { name: /Notify me about Andor/ }).count()).toBe(0);
+      await page.locator('.soon-lib').waitFor();
+      await page.getByRole('button', { name: 'Notify me about Heat 2' }).click();
+      await page.getByRole('button', { name: 'Remove from My list Heat 2' }).waitFor();
+      await page.getByRole('button', { name: 'Remove from My list Mercy' }).click();
+      await page.getByRole('button', { name: 'Notify me about Mercy' }).waitFor();
+      expect(notified).toEqual(['POST 701', 'DELETE 703']);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+
+    it('Coming soon says so plainly when nothing is coming', async () => {
+      await mockApis(parent);
+      await page.route('**/api/discover/coming-soon', r => r.fulfill(json({ groups: [] })));
+      await page.goto(base + '/discover');
+      await page.getByRole('radio', { name: 'Coming soon' }).click();
+      await page.getByText('Nothing you would probably like comes out in the next 90 days.').waitFor();
+    });
+  });
+
   it('a Kids profile has no Discover page or link', async () => {
     await mockApis(ava);
     await page.route('**/api/dashboard', r => r.fulfill(json({ kids: true, hero: null, heroCandidates: [], rails: [] })));

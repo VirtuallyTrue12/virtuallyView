@@ -9,6 +9,7 @@ export const EVENTS = [
   { key: 'request.declined', label: 'A request was declined' },
   { key: 'request.available', label: 'A request is ready to watch' },
   { key: 'request.failed', label: 'A request failed' },
+  { key: 'watchlist.released', label: 'A title on your My list came out and was requested' },
   { key: 'library.new-episode', label: 'A new episode of a show you watch' },
   { key: 'library.new-release', label: 'A new album by an artist you follow' },
   { key: 'user.signup', label: 'Someone created an account' },

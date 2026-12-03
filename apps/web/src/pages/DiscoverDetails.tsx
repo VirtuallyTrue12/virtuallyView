@@ -94,6 +94,17 @@ export default function DiscoverDetails() {
     });
   }, [item, kind, quality, requester]);
 
+  const toggleSaved = async () => {
+    if (!item || !isKind(kind)) return;
+    try {
+      if (item.saved) await api.discoverUnsave(kind, id); else await api.discoverSave(kind, id);
+      setItem({ ...item, saved: !item.saved });
+      toast(item.saved ? `Removed from My list: ${item.title}` : `Saved to My list: ${item.title} is requested for you when it is out.`);
+    } catch (err) {
+      setNotice({ tone: 'err', text: (err as Error).message });
+    }
+  };
+
   const notInterested = async () => {
     if (!item || !isKind(kind)) return;
     try {
@@ -168,6 +179,11 @@ export default function DiscoverDetails() {
                       <SvgIcon name="plus" size={18} /> {requester.busy ? 'Looking it up…' : 'Request'}
                     </button>
                   </>
+                )}
+                {!item.request && item.kind !== 'artist' && (item.upcoming || item.saved) && (
+                  <button className="btn btn-secondary btn-lg" type="button" onClick={() => void toggleSaved()} aria-pressed={!!item.saved}>
+                    <SvgIcon name={item.saved ? 'check' : 'bell'} size={18} /> {item.saved ? 'Remove from My list' : 'Save to My list'}
+                  </button>
                 )}
                 <button className="btn btn-secondary btn-lg" type="button" onClick={() => void notInterested()}>
                   <SvgIcon name="eye-off" size={18} /> {item.hidden ? 'Show in Discover again' : 'Not interested'}

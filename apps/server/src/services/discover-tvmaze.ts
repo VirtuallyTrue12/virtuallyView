@@ -108,16 +108,41 @@ export async function crawlStep(now = Date.now()): Promise<'page' | 'done' | 'wa
   } catch { return 'error'; }
 }
 
+export interface TvPremiere { show: TvRow; season: number; airdate: string }
+
+/** Episode 1 of a season airing between today and `days` from now, from TVmaze's schedule entries. A show with a low rating is kept: a new show has none yet. */
+export function parsePremieres(entries: unknown[], now = Date.now(), days = 90): TvPremiere[] {
+  const from = new Date(now).toISOString().slice(0, 10);
+  const to = new Date(now + days * 86_400_000).toISOString().slice(0, 10);
+  const found = new Map<string, TvPremiere>();
+  for (const e of entries as any[]) {
+    const show = parseTvmazeShow(e?._embedded?.show);
+    if (!show || e.number !== 1 || !Number.isInteger(e.season) || typeof e.airdate !== 'string' || e.airdate < from || e.airdate > to) continue;
+    if (show.weight < WEIGHT_FLOOR || (show.rating !== undefined && show.rating < RATING_FLOOR)) continue;
+    found.set(`${show.id}:${e.season}`, { show, season: e.season, airdate: e.airdate });
+  }
+  return [...found.values()];
+}
+
+/** Premieres kept from the last schedule read. */
+export function tvPremieres(): TvPremiere[] {
+  return all<{ season: number; airdate: string; show: string }>('SELECT season, airdate, show FROM discover_tv_upcoming').map(r => ({ show: JSON.parse(r.show) as TvRow, season: r.season, airdate: r.airdate }));
+}
+
 /** The shows airing now, from the full schedule (one big answer, so only about weekly). */
 export async function loadSchedule(now = Date.now()): Promise<boolean> {
-  if (now - stateGet('tv_schedule_at') < SCHEDULE_EVERY_MS) return false;
+  if (now - stateGet('tv_schedule_v2_at') < SCHEDULE_EVERY_MS) return false;
   try {
     const { body } = await getJson('/schedule/full', 60_000);
     if (!Array.isArray(body)) return false;
     const shows = new Map<number, TvRow>();
     for (const e of body) { const s = parseTvmazeShow(e?._embedded?.show); if (s) shows.set(s.id, s); }
     store([...shows.values()]);
-    stateSet('tv_schedule_at', now);
+    transaction(() => {
+      run('DELETE FROM discover_tv_upcoming');
+      for (const p of parsePremieres(body)) run('INSERT INTO discover_tv_upcoming (show_id, season, airdate, show) VALUES (?, ?, ?, ?)', p.show.id, p.season, p.airdate, JSON.stringify(p.show));
+    });
+    stateSet('tv_schedule_v2_at', now);
     return true;
   } catch { return false; }
 }

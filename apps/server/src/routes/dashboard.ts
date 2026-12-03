@@ -11,6 +11,7 @@ import { lastWatchedSeries } from '../services/progress.js';
 import { newForYouRails } from '../services/new-for-you.js';
 import { flagsForLibrary } from '../services/user-flags.js';
 import { forYouRail } from '../services/for-you.js';
+import { myListCards } from '../services/discover.js';
 import { savedHomeLayout } from '../services/home-layout.js';
 import { applyHomeLayout, pickAnchors, similarTitles, topHousehold } from '../services/home-rails.js';
 import type { SonarrAdapter } from '@virtuallyview/integrations';
@@ -135,6 +136,8 @@ export default async function dashboardRoutes(server: FastifyInstance) {
       .map(f => byId.get(f.mediaId))
       .filter((i): i is Media => !!i && i.type === typeOf(i.type))
       .map(i => ({ ...i, favorite: true }));
+    // Saved from Discover and not out yet: they wait on the same My List row.
+    const waiting = currentActor().kid ? [] : myListCards();
 
     // A Kids profile gets a short, family-only home: its own Continue Watching and My List, plus family
     // titles (the rating limit already keeps those to G and PG).
@@ -205,7 +208,7 @@ export default async function dashboardRoutes(server: FastifyInstance) {
       { id: 'trending-series', title: 'Trending TV Shows', href: '/series', items: withStream(byRating(series, 10)) },
       { id: 'trending-music', title: 'Trending Music', href: '/music', items: byRating(artists, 10) },
       { id: 'recent', title: 'Recently Added', href: '/movies', items: withStream(sortedByAdded.slice(0, 10)) },
-      ...(myList.length ? [{ id: 'my-list', title: 'My List', items: myList }] : []),
+      ...(myList.length || waiting.length ? [{ id: 'my-list', title: 'My List', items: [...myList, ...waiting] }] : []),
       { id: 'downloads', title: 'Downloads', href: '/downloads', items: downloads, kind: 'download' }
     ];
 

@@ -285,8 +285,20 @@ export interface DiscoverDetails {
   tracks?: Array<{ title: string; album?: string; cover?: string; preview: string }>;
   albums?: Array<{ title: string; year?: number; cover?: string }>;
   request?: { id: string; status: string };
+  /** Not out yet, so it can be saved to My list; and whether this profile saved it. */
+  upcoming?: boolean;
+  saved?: boolean;
   hidden: boolean;
 }
+export interface ComingItem {
+  id: string; type: DiscoverKind; title: string; year?: number; artwork: { poster?: string }; href: string;
+  /** The release day, YYYY-MM-DD. */
+  date: string;
+  /** In cinemas, At home, Season 3, Series premiere. */
+  what: string;
+  inLibrary: boolean; saved: boolean;
+}
+export interface ComingSoon { groups: Array<{ id: string; title: string; items: ComingItem[] }>; notice?: string }
 
 export type Rail = {
   id: string;
@@ -939,6 +951,9 @@ export const api = {
   discoverDetails: (kind: DiscoverKind, id: string) => getJSON<DiscoverDetails>(`/api/discover/${kind}/${encodeURIComponent(id)}`),
   discoverTrailer: (kind: DiscoverKind, id: string) => getJSON<{ youtubeId: string | null }>(`/api/discover/${kind}/${encodeURIComponent(id)}/trailer`),
   discoverDismiss: (kind: DiscoverKind, id: string) => postJSON<{ ok: boolean }>(`/api/discover/${kind}/${encodeURIComponent(id)}/dismiss`),
+  comingSoon: () => getJSON<ComingSoon>('/api/discover/coming-soon'),
+  discoverSave: (kind: DiscoverKind, id: string) => postJSON<{ ok: boolean }>(`/api/discover/${kind}/${encodeURIComponent(id)}/save`),
+  discoverUnsave: (kind: DiscoverKind, id: string) => deleteJSON<{ ok: boolean }>(`/api/discover/${kind}/${encodeURIComponent(id)}/save`),
   discoverUndismiss: (kind: DiscoverKind, id: string) => deleteJSON<{ ok: boolean }>(`/api/discover/${kind}/${encodeURIComponent(id)}/dismiss`),
   movieShelves: () => getJSON<{ shelves: MediaShelf[] }>('/api/movies/shelves'),
   seriesShelves: () => getJSON<{ shelves: MediaShelf[] }>('/api/series/shelves'),

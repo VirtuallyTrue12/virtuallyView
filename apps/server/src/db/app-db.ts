@@ -354,6 +354,29 @@ function open(): DatabaseSync {
       created_at TEXT NOT NULL,
       PRIMARY KEY (user_id, media_key)
     );
+    -- My list: titles a profile saved to be requested when they come out (see services/watchlist.ts). Dates are what the source knew.
+    CREATE TABLE IF NOT EXISTS watchlist (
+      user_id TEXT NOT NULL,
+      media_key TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      year INTEGER,
+      poster TEXT,
+      provider_id TEXT,
+      release TEXT NOT NULL DEFAULT '{}',
+      premiere TEXT,
+      meta TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, media_key)
+    );
+    -- Premieres of the next weeks (episode 1 of a season), read from TVmaze's schedule.
+    CREATE TABLE IF NOT EXISTS discover_tv_upcoming (
+      show_id INTEGER NOT NULL,
+      season INTEGER NOT NULL,
+      airdate TEXT NOT NULL,
+      show TEXT NOT NULL,
+      PRIMARY KEY (show_id, season)
+    );
   `);
   // Older databases kept one shared progress table; move it to per-user rows
   // (existing rows become 'shared' and stay visible until a user has their own).

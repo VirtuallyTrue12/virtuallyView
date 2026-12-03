@@ -10,7 +10,9 @@ import { flagsForLibrary } from './user-flags.js';
 import { normalizeArtist } from './music-videos.js';
 import { findTrailer } from './trailers.js';
 import { buildArtistRows, buildDiscoverRows, discoverFeatures, discoverTaste, playWeight, type DiscoverCandidate, type DiscoverRow, type TopArtist } from './discover-rank.js';
-import { loadSchedule, startTvCrawl, tvDetails, tvPoster, tvPool, type TvRow } from './discover-tvmaze.js';
+import { loadSchedule, startTvCrawl, tvDetails, tvPoster, tvPool, tvPremieres, type TvRow } from './discover-tvmaze.js';
+import { isOut, isSaved, outLabel, removeTitle, saveTitle, savedTitles } from './watchlist.js';
+import type { ReleaseDates } from './release-check.js';
 import { artistDetails, chartArtists, deezerId, relatedArtists, topTracks, type DiscoverArtist } from './discover-music.js';
 
 // Discover for one profile: reads the library, requests, watch history and the sources, then hands the ranking to
@@ -31,8 +33,10 @@ export interface DiscoverCard {
 }
 
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
-const titleKey = (title: string, year?: number) => `title:${norm(title)}:${year ?? ''}`;
+export const titleKey = (title: string, year?: number) => `title:${norm(title)}:${year ?? ''}`;
 const REQUEST_WEIGHT = 2;
+// A saved title counts as half a request: wanted, but not yet asked for.
+const SAVE_WEIGHT = 1;
 const DISMISS_WEIGHT = -3;
 
 interface Meta { genres?: string[]; year?: number; language?: string; studio?: string; collection?: string; network?: string; type?: string; name?: string }
@@ -60,9 +64,9 @@ const metaOf = (i: Media & { studio?: string; language?: string }) => ({ genres:
 
 // ---------- Movies and TV shows ----------
 
-type VideoCandidate = DiscoverCandidate & { poster?: string; kind: 'movie' | 'series' };
+export type VideoCandidate = DiscoverCandidate & { poster?: string; kind: 'movie' | 'series' };
 
-const movieCandidate = (m: DiscoverMovie): VideoCandidate => ({
+export const movieCandidate = (m: DiscoverMovie): VideoCandidate => ({
   key: `movie:${m.tmdbId}`, alt: [`tmdb:${m.tmdbId}`, titleKey(m.title, m.year)], kind: 'movie', title: m.title, ...(m.year ? { year: m.year } : {}),
   genres: m.genres, ...(m.language ? { language: m.language } : {}), ...(m.studio ? { studio: m.studio } : {}), ...(m.collection ? { collection: m.collection } : {}),
   ...(m.rating ? { rating: m.rating } : {}),
@@ -71,7 +75,7 @@ const movieCandidate = (m: DiscoverMovie): VideoCandidate => ({
   ...(m.poster ? { poster: m.poster } : {})
 });
 
-const showCandidate = (s: TvRow): VideoCandidate => ({
+export const showCandidate = (s: TvRow): VideoCandidate => ({
   key: `series:${s.id}`, alt: [...(s.tvdb ? [`tvdb:${s.tvdb}`] : []), titleKey(s.name, s.year)], kind: 'series', title: s.name, ...(s.year ? { year: s.year } : {}),
   genres: s.genres, ...(s.language ? { language: s.language } : {}), ...(s.network ? { network: s.network } : {}), ...(s.type ? { type: s.type } : {}),
   ...(s.rating ? { rating: s.rating } : {}), popularity: s.weight / 100, ...(tvPoster(s) ? { poster: tvPoster(s)! } : {})
@@ -86,7 +90,7 @@ export interface DiscoverRows { rows: Array<Omit<DiscoverRow<DiscoverCard>, 'ite
 
 let movieDownUntil = 0;
 
-async function videoCandidates(kind: 'movie' | 'series'): Promise<{ candidates: VideoCandidate[]; notice?: string }> {
+export async function videoCandidates(kind: 'movie' | 'series'): Promise<{ candidates: VideoCandidate[]; notice?: string }> {
   if (kind === 'movie') {
     const down = { candidates: [], notice: 'Movie suggestions are not available right now: Radarr could not build its discover list. Try again in a few minutes.' };
     // A failed build can take most of a minute: do not make the next visit wait for it again.
@@ -100,9 +104,8 @@ async function videoCandidates(kind: 'movie' | 'series'): Promise<{ candidates: 
   return candidates.length ? { candidates } : { candidates, notice: 'TV suggestions are still being gathered. Check back in a few minutes.' };
 }
 
-async function videoRows(kind: 'movie' | 'series'): Promise<DiscoverRows> {
-  const { candidates, notice } = await videoCandidates(kind);
-  if (!candidates.length) return { rows: [], ...(notice ? { notice } : {}) };
+/** What one profile's taste, library and hidden titles say about a list of candidates. */
+export async function tasteContext(kind: 'movie' | 'series', candidates: VideoCandidate[]) {
   const library = (await libraryItems(kind === 'movie' ? 'radarr' : 'sonarr')) as Array<Media & { studio?: string; language?: string }>;
   const { engagement } = engagementOf<Media>(kind, watchSignals());
   const meta = (i: Media) => metaOf(i as Media & { studio?: string });
@@ -117,6 +120,9 @@ async function videoRows(kind: 'movie' | 'series'): Promise<DiscoverRows> {
   for (const r of requested) for (const k of requestKeys(r)) exclude.add(k);
   const dismissed = dismissedRows().filter(r => r.media_key.startsWith(`${kind}:`));
   for (const d of dismissed) exclude.add(d.media_key);
+  // Saved titles are on My list already.
+  const saved = savedTitles(kind);
+  for (const t of saved) exclude.add(t.key);
 
   const engaged = library.map(i => ({ i, w: engagement(i) })).filter(x => x.w !== 0);
   const mine = new Set(requested.filter(r => r.requesterId === currentUserId()).flatMap(requestKeys));
@@ -124,14 +130,29 @@ async function videoRows(kind: 'movie' | 'series'): Promise<DiscoverRows> {
   const taste = discoverTaste([
     ...engaged.map(x => ({ features: discoverFeatures(meta(x.i)), weight: x.w })),
     ...wanted.map(c => ({ features: discoverFeatures(c), weight: REQUEST_WEIGHT })),
+    ...saved.map(t => ({ features: discoverFeatures(t.meta), weight: SAVE_WEIGHT })),
     ...dismissed.map(d => ({ features: discoverFeatures(JSON.parse(d.meta) as Meta), weight: DISMISS_WEIGHT }))
   ]);
   const signals = watchSignals();
   const at = (i: Media) => Math.max(Date.parse(signals.progress.get(i.id)?.at ?? '') || 0, Date.parse(signals.finished.get(i.id) ?? '') || 0);
   const anchors = engaged.filter(x => x.w >= 1).sort((a, b) => at(b.i) - at(a.i)).map(x => ({ title: x.i.title, features: discoverFeatures(meta(x.i)), at: at(x.i) }));
+  return { library, engaged, exclude, taste, anchors };
+}
 
+/** This profile's saved titles of one kind (all kinds when omitted), as cards for My list rows. */
+export const myListCards = (kind?: 'movie' | 'series', now = Date.now()): DiscoverCard[] => savedTitles(kind).map(t => ({
+  id: t.key, type: t.kind, title: t.title, ...(t.year ? { year: t.year } : {}), artwork: { ...(t.poster ? { poster: t.poster } : {}) },
+  reason: outLabel(t, now), href: `/discover/${t.key.replace(':', '/')}`
+}));
+
+async function videoRows(kind: 'movie' | 'series'): Promise<DiscoverRows> {
+  const { candidates, notice } = await videoCandidates(kind);
+  const list = myListCards(kind);
+  const mine = list.length ? [{ id: 'my-list', title: 'My list', kind: 'list' as const, items: list.map(c => ({ ...c })) }] : [];
+  if (!candidates.length) return { rows: mine, ...(notice ? { notice } : {}) };
+  const { exclude, taste, anchors } = await tasteContext(kind, candidates);
   const rows = buildDiscoverRows(candidates, { taste, anchors, exclude });
-  return { rows: rows.map(r => ({ ...r, items: r.items.map(toCard) })), ...(notice ? { notice } : {}) };
+  return { rows: [...mine, ...rows.map(r => ({ ...r, items: r.items.map(toCard) }))], ...(notice ? { notice } : {}) };
 }
 
 // ---------- Music ----------
@@ -202,6 +223,12 @@ export interface DiscoverDetails {
   albums?: Array<{ title: string; year?: number; cover?: string }>;
   fans?: number;
   request?: { id: string; status: string };
+  /** When it comes out: a film's dates, or the day a show premieres. */
+  release?: ReleaseDates;
+  premiere?: string;
+  /** Not out yet, so it can be saved to My list; and whether it is saved by this profile. */
+  upcoming?: boolean;
+  saved?: boolean;
   hidden: boolean;
   /** What to store when this title is marked not interested. */
   meta: Meta;
@@ -218,22 +245,28 @@ export async function discoverDetails(kind: DiscoverKind, rawId: string): Promis
     try { list = await getAdapter<RadarrAdapter>('radarr').discoverMovies(); } catch { return null; }
     const m = list.find(x => x.tmdbId === id);
     if (!m) return null;
+    const release: ReleaseDates = { ...(m.status ? { status: m.status } : {}), ...(m.inCinemas ? { inCinemas: m.inCinemas } : {}), ...(m.digitalRelease ? { digitalRelease: m.digitalRelease } : {}), ...(m.physicalRelease ? { physicalRelease: m.physicalRelease } : {}) };
     return {
       id: key, kind, title: m.title, ...(m.year ? { year: m.year } : {}), ...(m.overview ? { overview: m.overview } : {}), genres: m.genres,
       ...(m.poster ? { poster: m.poster } : {}), ...(m.backdrop ? { backdrop: m.backdrop } : {}), ...(m.rating ? { rating: m.rating } : {}),
       ...(m.runtime ? { runtime: m.runtime } : {}), ...(m.certification ? { certification: m.certification } : {}), ...(m.studio ? { studio: m.studio } : {}),
       ...(m.language ? { language: m.language } : {}), providerId: String(id), ...(m.youtubeTrailerId ? { youtubeId: m.youtubeTrailerId } : {}),
-      ...ask([`tmdb:${id}`, titleKey(m.title, m.year)]), hidden, meta: { genres: m.genres, year: m.year, language: m.language, studio: m.studio, collection: m.collection }
+      ...ask([`tmdb:${id}`, titleKey(m.title, m.year)]), release, upcoming: !isOut({ kind, release }), saved: isSaved(key), hidden,
+      meta: { genres: m.genres, year: m.year, language: m.language, studio: m.studio, collection: m.collection }
     };
   }
   if (kind === 'series') {
     const s = await tvDetails(id).catch(() => null);
     if (!s) return null;
+    // The next premiere the schedule knows, else the show's first one when it is still ahead.
+    const today = new Date().toISOString().slice(0, 10);
+    const next = tvPremieres().filter(p => p.show.id === id).map(p => p.airdate).sort()[0] ?? (s.premiered && s.premiered >= today ? s.premiered : undefined);
     return {
       id: key, kind, title: s.name, ...(s.year ? { year: s.year } : {}), ...(s.overview ? { overview: s.overview } : {}), genres: s.genres,
       ...(tvPoster(s) ? { poster: tvPoster(s)! } : {}), ...(s.rating ? { rating: s.rating } : {}), ...(s.runtime ? { runtime: s.runtime } : {}),
       ...(s.network ? { network: s.network } : {}), ...(s.language ? { language: s.language } : {}), ...(s.seasons ? { seasons: s.seasons } : {}),
       ...(s.status ? { status: s.status } : {}), ...(s.tvdb ? { providerId: String(s.tvdb) } : {}),
+      ...(next ? { premiere: next } : {}), upcoming: !!next && !isOut({ kind, release: {}, premiere: next }), saved: isSaved(key),
       ...ask([...(s.tvdb ? [`tvdb:${s.tvdb}`] : []), titleKey(s.name, s.year)]), hidden, meta: { genres: s.genres, year: s.year, language: s.language, network: s.network, type: s.type }
     };
   }
@@ -270,6 +303,21 @@ export function startDiscover(): void {
   setTimeout(warm, 45_000).unref();
   setInterval(warm, 3 * 3_600_000).unref();
 }
+
+// ---------- My list ----------
+
+/** Saves a film or show that is not out yet; false when it is not in Discover or is already out (request it instead). */
+export async function saveToList(kind: DiscoverKind, rawId: string): Promise<boolean> {
+  const d = await discoverDetails(kind, rawId);
+  if (!d || (d.kind !== 'movie' && d.kind !== 'series') || !d.upcoming) return false;
+  saveTitle({
+    key: d.id, kind: d.kind, title: d.title, ...(d.year ? { year: d.year } : {}), ...(d.poster ? { poster: d.poster } : {}), ...(d.providerId ? { providerId: d.providerId } : {}),
+    release: d.release ?? {}, ...(d.premiere ? { premiere: d.premiere } : {}), meta: d.meta
+  });
+  return true;
+}
+
+export const removeFromList = (kind: DiscoverKind, rawId: string): void => removeTitle(`${kind}:${Number(rawId)}`);
 
 export function undismiss(kind: DiscoverKind, rawId: string): void {
   run('DELETE FROM discover_dismissed WHERE user_id = ? AND media_key = ?', currentUserId(), `${kind}:${Number(rawId)}`);

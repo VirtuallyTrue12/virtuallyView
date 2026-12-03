@@ -1,7 +1,10 @@
 import type { FastifyInstance } from 'fastify';
-import { discoverDetails, discoverRows, discoverTrailer, dismiss, isKind, undismiss } from '../services/discover.js';
+import { discoverDetails, discoverRows, discoverTrailer, dismiss, isKind, removeFromList, saveToList, undismiss } from '../services/discover.js';
+import { comingSoon } from '../services/coming-soon.js';
 
 export default async function discoverRoutes(server: FastifyInstance) {
+  server.get('/api/discover/coming-soon', async () => comingSoon());
+
   server.get<{ Params: { kind: string } }>('/api/discover/:kind', async (request, reply) => {
     if (!isKind(request.params.kind)) return reply.code(400).send({ message: 'Choose movie, series or artist.' });
     return discoverRows(request.params.kind);
@@ -29,6 +32,19 @@ export default async function discoverRoutes(server: FastifyInstance) {
   server.delete<{ Params: { kind: string; id: string } }>('/api/discover/:kind/:id/dismiss', async (request, reply) => {
     if (!isKind(request.params.kind)) return reply.code(400).send({ message: 'Choose movie, series or artist.' });
     undismiss(request.params.kind, request.params.id);
+    return { ok: true };
+  });
+
+  // My list: saved now, requested when the film is out at home or the show has premiered.
+  server.post<{ Params: { kind: string; id: string } }>('/api/discover/:kind/:id/save', async (request, reply) => {
+    if (!isKind(request.params.kind) || request.params.kind === 'artist') return reply.code(400).send({ message: 'Only films and shows can be saved to My list.' });
+    if (!(await saveToList(request.params.kind, request.params.id))) return reply.code(409).send({ message: 'This title is already out or not in Discover any more. Request it instead.' });
+    return { ok: true };
+  });
+
+  server.delete<{ Params: { kind: string; id: string } }>('/api/discover/:kind/:id/save', async (request, reply) => {
+    if (!isKind(request.params.kind)) return reply.code(400).send({ message: 'Choose movie or series.' });
+    removeFromList(request.params.kind, request.params.id);
     return { ok: true };
   });
 }
