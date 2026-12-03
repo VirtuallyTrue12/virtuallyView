@@ -93,6 +93,14 @@ describe('release trigger', () => {
     expect(left('admin')).toEqual([]);
   });
 
+  test('a request that fails for another reason leaves the list with a note saying where to finish it', async () => {
+    save('admin', { key: 'movie:9', title: 'Boom', release: { digitalRelease: iso(-1) } });
+    spy.outcome = { ok: false, code: 'ambiguous', message: 'Several films match. Pick one.' } as typeof spy.outcome;
+    expect(await check()).toBe(0);
+    expect(left('admin')).toEqual([]);
+    expect(spy.notes[0]).toMatchObject({ title: 'Boom is out, but could not be requested by itself', link: '/discover/movie/9' });
+  });
+
   test('a profile that needs approval has its request made as that profile and is told it was sent for approval', async () => {
     spy.approval = 'users';
     save('kim', { key: 'movie:6', title: 'Heat 2', release: { digitalRelease: iso(-2) } });

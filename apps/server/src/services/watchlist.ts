@@ -126,7 +126,14 @@ export async function checkWatchlist(now = Date.now()): Promise<number> {
       })).catch(() => null);
       if (!result || result.code === 'unreleased') continue;
       run('DELETE FROM watchlist WHERE user_id = ? AND media_key = ?', row.user_id, row.media_key);
-      if (!result.ok) continue;
+      if (!result.ok) {
+        // It leaves the list either way, so say why and where to finish it by hand (several matches, a service refusing).
+        notify({
+          type: 'watchlist.released', userId: user.id, link: `/discover/${row.media_key.replace(':', '/')}`,
+          title: `${t.title} is out, but could not be requested by itself`, body: result.message ?? 'Open it to request it by hand.'
+        });
+        continue;
+      }
       made++;
       const approval = actor.role === 'user' && getServerSettings().requests.approval === 'users';
       notify({
