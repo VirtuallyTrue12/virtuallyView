@@ -18,9 +18,9 @@ describe('groupComing', () => {
     expect(groups.map(g => g.title)).toEqual(['This week', 'Next week', 'December', 'January 2027']);
   });
 
-  test('inside a group the best taste match comes first, and past days are dropped', () => {
-    expect(groups[0]!.items.map(i => i.id)).toEqual(['this-high', 'this-low']);
-    expect(groups[1]!.items.map(i => i.id)).toEqual(['next-b', 'next-a']);
+  test('inside a group soonest first (best taste match on the same day), and past days are dropped', () => {
+    expect(groups[0]!.items.map(i => i.id)).toEqual(['this-low', 'this-high']);
+    expect(groups[1]!.items.map(i => i.id)).toEqual(['next-a', 'next-b']);
     expect(groups.flatMap(g => g.items).some(i => i.id === 'gone')).toBe(false);
   });
 

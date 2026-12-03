@@ -29,7 +29,7 @@ const dayStart = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
 /** Monday of the week a day falls in. */
 const weekOf = (ms: number) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); };
 
-/** Groups by week ("This week", "Next week"), then by month name; groups run in date order, best taste match first inside one. */
+/** Groups by week ("This week", "Next week"), then by month name; groups run in date order, soonest first inside one (taste decides what is in the list and breaks same-day ties). */
 export function groupComing(items: ComingItem[], now = Date.now()): ComingGroup[] {
   const today = dayStart(new Date(now).toISOString());
   const thisWeek = weekOf(today);
@@ -46,7 +46,7 @@ export function groupComing(items: ComingItem[], now = Date.now()): ComingGroup[
     entry.group.items.push(item);
     groups.set(id as string, entry);
   }
-  return [...groups.values()].sort((a, b) => a.at - b.at).map(({ group }) => ({ ...group, items: group.items.sort((a, b) => b.score - a.score || a.date.localeCompare(b.date)) }));
+  return [...groups.values()].sort((a, b) => a.at - b.at).map(({ group }) => ({ ...group, items: group.items.sort((a, b) => a.date.localeCompare(b.date) || b.score - a.score) }));
 }
 
 const within = (iso: string | undefined, from: number, to: number): iso is string => !!iso && dayStart(iso) >= from && dayStart(iso) <= to;
