@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { discoverDetails, discoverRows, discoverTrailer, dismiss, isKind, removeFromList, saveToList, undismiss } from '../services/discover.js';
+import { radarCards } from '../services/release-radar.js';
 import { comingSoon } from '../services/coming-soon.js';
 
 export default async function discoverRoutes(server: FastifyInstance) {
@@ -7,7 +8,10 @@ export default async function discoverRoutes(server: FastifyInstance) {
 
   server.get<{ Params: { kind: string } }>('/api/discover/:kind', async (request, reply) => {
     if (!isKind(request.params.kind)) return reply.code(400).send({ message: 'Choose movie, series or artist.' });
-    return discoverRows(request.params.kind);
+    const rows = await discoverRows(request.params.kind);
+    if (request.params.kind !== 'artist') return rows;
+    const radar = await radarCards().catch(() => []);
+    return radar.length ? { ...rows, rows: [{ id: 'release-radar', title: 'Release radar', kind: 'list' as const, items: radar }, ...rows.rows] } : rows;
   });
 
   server.get<{ Params: { kind: string; id: string } }>('/api/discover/:kind/:id', async (request, reply) => {

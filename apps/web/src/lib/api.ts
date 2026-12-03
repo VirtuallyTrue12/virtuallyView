@@ -283,7 +283,7 @@ export interface DiscoverDetails {
   /** The id a request is made by: TMDB for films, TheTVDB for shows. */
   providerId?: string; youtubeId?: string; fans?: number;
   tracks?: Array<{ title: string; album?: string; cover?: string; preview: string }>;
-  albums?: Array<{ title: string; year?: number; cover?: string }>;
+  albums?: Array<{ title: string; year?: number; date?: string; cover?: string }>;
   request?: { id: string; status: string };
   /** Not out yet, so it can be saved to My list; and whether this profile saved it. */
   upcoming?: boolean;

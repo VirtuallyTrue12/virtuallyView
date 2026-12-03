@@ -161,7 +161,8 @@ const toArtistCard = (a: DiscoverArtist & { reason: string }): DiscoverCard => (
   id: a.key, type: 'artist', title: a.name, artwork: { ...(a.poster ? { poster: a.poster } : {}) }, reason: a.reason, href: `/discover/${a.key.replace(':', '/')}`
 });
 
-async function artistRows(): Promise<DiscoverRows> {
+/** What this profile plays, and the related artists Deezer suggests for it (never artists already in the library or hidden). */
+export async function artistInputs(): Promise<{ top: Array<TopArtist<DiscoverArtist>>; exclude: Set<string> }> {
   const since = new Date(Date.now() - 180 * 86_400_000).toISOString();
   const weights = new Map<string, { name: string; weight: number; at: number }>();
   const add = (name: string, weight: number, at: number) => {
@@ -187,6 +188,11 @@ async function artistRows(): Promise<DiscoverRows> {
     const id = await deezerId(f.name).catch(() => null);
     return { name: f.name, weight: f.weight, at: f.at, related: id ? await relatedArtists(id) : [] };
   }))).filter(t => t.related.length > 0);
+  return { top, exclude };
+}
+
+async function artistRows(): Promise<DiscoverRows> {
+  const { top, exclude } = await artistInputs();
   const chart = await chartArtists().catch(() => []);
   if (!top.length && !chart.length) return { rows: [], notice: 'Music suggestions come from Deezer, which is not reachable right now.' };
   return { rows: buildArtistRows(top, chart, exclude).map(r => ({ ...r, items: r.items.map(toArtistCard) })) };
@@ -220,7 +226,7 @@ export interface DiscoverDetails {
   /** A trailer the source already knows; the page asks for one when this is missing. */
   youtubeId?: string;
   tracks?: Awaited<ReturnType<typeof topTracks>>;
-  albums?: Array<{ title: string; year?: number; cover?: string }>;
+  albums?: Array<{ title: string; year?: number; date?: string; cover?: string }>;
   fans?: number;
   request?: { id: string; status: string };
   /** When it comes out: a film's dates, or the day a show premieres. */

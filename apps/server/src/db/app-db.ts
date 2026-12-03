@@ -342,6 +342,12 @@ function open(): DatabaseSync {
       tvdb INTEGER,
       imdb TEXT
     );
+    -- Release radar: one profile's list for one week (see services/release-radar.ts).
+    CREATE TABLE IF NOT EXISTS release_radar (
+      user_id TEXT PRIMARY KEY,
+      week TEXT NOT NULL,
+      items TEXT NOT NULL DEFAULT '[]'
+    );
     CREATE TABLE IF NOT EXISTS discover_state (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL

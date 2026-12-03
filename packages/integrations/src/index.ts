@@ -3,7 +3,7 @@ export { pingService } from './adapter-interface.js';
 export { RadarrAdapter, parseDiscoverMovies, type ReleaseInfo, type DiscoverMovie } from './adapters/RadarrAdapter.js';
 export { SonarrAdapter, parseSonarrCalendar, type SonarrImport, type CalendarEpisode } from './adapters/SonarrAdapter.js';
 export { ProwlarrAdapter, carriesMedia, type ProwlarrIndexer, type ProwlarrIndexerDefinition, type ProwlarrRelease } from './adapters/ProwlarrAdapter.js';
-export { LidarrAdapter, type LidarrImport } from './adapters/LidarrAdapter.js';
+export { LidarrAdapter, type LidarrImport, type CalendarAlbum } from './adapters/LidarrAdapter.js';
 export { BazarrAdapter, type SubtitleWantedItem } from './adapters/BazarrAdapter.js';
 export { QBittorrentAdapter, type TorrentInfo } from './adapters/QBittorrentAdapter.js';
 export { NZBGetAdapter } from './adapters/NZBGetAdapter.js';

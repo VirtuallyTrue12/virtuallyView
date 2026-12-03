@@ -152,7 +152,8 @@ export function MediaCard({ item, showStatus = false, progress, to, typeBadge }:
       <div className="media-card-info">
         <h3 className="media-card-title" title={item.title}>{item.title}</h3>
         <p className="media-card-sub">
-          {item.reason ?? [item.year, item.quality].filter(Boolean).join(' · ')}
+          {/* A reason may run to a second line (the release radar names the artist, then who it is like). */}
+          {(item.reason ?? [item.year, item.quality].filter(Boolean).join(' · ')).split('\n').map((line, i) => <span key={i} className="media-card-sub-line">{line}</span>)}
         </p>
       </div>
     </article>

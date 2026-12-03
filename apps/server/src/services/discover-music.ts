@@ -78,15 +78,36 @@ export async function topTracks(id: number, name: string): Promise<PreviewTrack[
   } catch { return []; }
 }
 
-export interface ArtistDetails { id: number; name: string; poster?: string; fans?: number; albums: Array<{ title: string; year?: number; cover?: string }> }
+export interface ArtistDetails { id: number; name: string; poster?: string; fans?: number; albums: Array<{ title: string; year?: number; date?: string; cover?: string }> }
 
 export async function artistDetails(id: number): Promise<ArtistDetails | null> {
   let artist: DeezerArtist;
   try { artist = await json<DeezerArtist>(`https://api.deezer.com/artist/${id}`); } catch { return null; }
   if (!artist.name) return null;
-  const albums = await json<{ data?: Array<{ title: string; release_date?: string; cover_medium?: string }> }>(`https://api.deezer.com/artist/${id}/albums?limit=12`).catch(() => ({ data: [] }));
+  const albums = [...await artistReleases(id, artist.name)].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
   return {
     id, name: artist.name, ...(picture(artist) ? { poster: picture(artist)! } : {}), ...(artist.nb_fan ? { fans: artist.nb_fan } : {}),
-    albums: (albums.data ?? []).map(a => ({ title: a.title, ...(Number(a.release_date?.slice(0, 4)) ? { year: Number(a.release_date!.slice(0, 4)) } : {}), ...(a.cover_medium ? { cover: artProxyUrl(a.cover_medium) } : {}) }))
+    albums: albums.map(a => ({ title: a.title, date: a.date, ...(Number(a.date.slice(0, 4)) ? { year: Number(a.date.slice(0, 4)) } : {}), ...(a.cover ? { cover: a.cover } : {}) }))
   };
+}
+
+export interface RawRelease { title: string; date: string; cover?: string; type?: string }
+
+/** An artist's albums and singles from Deezer, or from Apple's search when Deezer sends none. Empty when both are down. */
+export async function artistReleases(id: number, name: string): Promise<RawRelease[]> {
+  return cached(`releases:${id}`, async () => {
+    try {
+      const albums = await json<{ data?: Array<{ title: string; release_date?: string; record_type?: string; cover_medium?: string }> }>(`https://api.deezer.com/artist/${id}/albums?limit=50`);
+      const out = (albums.data ?? []).filter(a => a.title && a.release_date).map(a => ({
+        title: a.title, date: a.release_date!.slice(0, 10), ...(a.record_type ? { type: a.record_type } : {}), ...(a.cover_medium ? { cover: artProxyUrl(a.cover_medium) } : {})
+      }));
+      if (out.length) return out;
+    } catch { /* try the next source */ }
+    try {
+      const found = await json<{ results?: Array<{ artistName?: string; collectionName?: string; releaseDate?: string; artworkUrl100?: string }> }>(
+        `https://itunes.apple.com/search?term=${encodeURIComponent(name)}&entity=album&attribute=artistTerm&limit=50`);
+      return (found.results ?? []).filter(a => a.collectionName && a.releaseDate && normalizeArtist(a.artistName ?? '') === normalizeArtist(name))
+        .map(a => ({ title: a.collectionName!, date: a.releaseDate!.slice(0, 10), ...(a.artworkUrl100 ? { cover: artProxyUrl(a.artworkUrl100) } : {}) }));
+    } catch { return []; }
+  });
 }

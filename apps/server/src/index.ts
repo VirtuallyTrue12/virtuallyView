@@ -41,6 +41,7 @@ import ratingRoutes from './routes/ratings.js';
 import homeLayoutRoutes from './routes/home-layout.js';
 import discoverRoutes from './routes/discover.js';
 import { startDiscover } from './services/discover.js';
+import { startReleaseRadar } from './services/release-radar.js';
 import { recordChange } from './services/settings-history.js';
 import lyricsRoutes from './routes/lyrics.js';
 import musicDiscoveryRoutes from './routes/music-discovery.js';
@@ -593,6 +594,7 @@ const start = async () => {
   startAutoHeal();
   startMusicVideoFiler();
   startDiscover();
+  startReleaseRadar();
   try {
     const port = Number(process.env.PORT ?? 3000);
     await server.listen({ port, host: '0.0.0.0' });

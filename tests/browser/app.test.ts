@@ -1024,6 +1024,22 @@ describe('artist page and music page layout', () => {
     expect(errors).toEqual([]);
   });
 
+  it('the music page puts the release radar first', async () => {
+    const card = (id: string, title: string, reason: string, href: string) => ({ id, type: 'artist', title, artwork: {}, href, reason });
+    await page.route('**/api/artists', r => r.request().method() === 'GET' ? r.fulfill(json([artist])) : r.continue());
+    await page.route('**/api/artists/shelves', r => r.fulfill(json({ shelves: [{ id: 'release-radar', title: 'Release radar', kind: 'list', items: [
+      card('radar:lp:Papercuts', 'Papercuts', 'New from Linkin Park\nDec 1', '/albums/12'), card('radar:dp:Redux', 'Homework Redux', 'Daft Punk · Out on Dec 12\nLike Justice', '/discover/artist/27?release=Homework%20Redux')
+    ] }] })));
+    await page.goto(base + '/music');
+    await page.getByRole('heading', { name: 'Release radar' }).waitFor();
+    expect(await page.locator('.rail-title').first().innerText()).toBe('Release radar');
+    await page.getByText('Like Justice').waitFor();
+    await page.getByText('New from Linkin Park').waitFor();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByRole('link', { name: 'View Papercuts' }).click();
+    await page.waitForURL('**/albums/12');
+  });
+
   it('the music page opens with a clear header, a playlist row and Add artist in a dialog', async () => {
     await page.route('**/api/artists', r => r.request().method() === 'GET' ? r.fulfill(json([artist])) : r.continue());
     await page.route('**/api/playlists', r => r.request().method() === 'GET' ? r.fulfill(json([{ id: 'p1', name: 'Road trip', tracks: [{ trackId: '1', title: 'x' }], createdAt: '', updatedAt: '' }])) : r.continue());
@@ -2914,6 +2930,38 @@ describe('Discover (mocked APIs)', () => {
     await page.goto(base + '/discover/artist/27');
     await page.getByRole('button', { name: 'Play a preview of One More Time' }).waitFor();
     await page.getByRole('heading', { name: 'Music video' }).waitFor();
+  });
+
+  describe('release radar', () => {
+    const own = { id: 'radar:lp:Papercuts', type: 'artist', title: 'Papercuts', artwork: {}, href: '/albums/12', reason: 'New from Linkin Park\nDec 1' };
+    const like = { id: 'radar:dp:Homework Redux', type: 'artist', title: 'Homework Redux', artwork: {}, href: '/discover/artist/27?release=Homework%20Redux', reason: 'Daft Punk · Out on Dec 12\nLike Justice' };
+    const radar = { id: 'release-radar', title: 'Release radar', kind: 'list', items: [own, like] };
+
+    it('opens first on the Discover Music tab, and its cards say who they are from or like', async () => {
+      await mockApis(parent);
+      await page.route('**/api/discover/artist', r => r.fulfill(json({ rows: [radar, { id: 'popular', title: 'Trending', kind: 'popular', items: [card('artist', '27', 'Daft Punk', 'Popular now')] }] })));
+      await page.goto(base + '/discover');
+      await page.getByRole('radio', { name: 'Music' }).click();
+      await page.getByRole('heading', { name: 'Release radar' }).waitFor();
+      expect(await page.locator('.rail-title').first().innerText()).toBe('Release radar');
+      await page.getByText('Like Justice').waitFor();
+      await page.getByText('Out on Dec 12', { exact: false }).waitFor();
+      await page.getByRole('link', { name: 'View Papercuts' }).click();
+      await page.waitForURL('**/albums/12');
+    });
+
+    it('a release by an artist outside the library opens the artist page at that release', async () => {
+      await mockApis(parent);
+      await page.route('**/api/discover/artist', r => r.fulfill(json({ rows: [radar] })));
+      await page.route('**/api/discover/artist/27', r => r.fulfill(json({ id: 'artist:27', kind: 'artist', title: 'Daft Punk', genres: [], tracks: [], albums: [
+        { title: 'Discovery', year: 2001, date: '2001-03-12' }, { title: 'Homework Redux', year: 2026, date: '2026-12-12' }
+      ], hidden: false })));
+      await page.goto(base + '/discover');
+      await page.getByRole('radio', { name: 'Music' }).click();
+      await page.getByRole('link', { name: 'View Homework Redux' }).click();
+      await page.waitForURL('**/discover/artist/27?release=Homework%20Redux');
+      await page.locator('.dc-album--picked').getByText('Homework Redux').waitFor();
+    });
   });
 
   it('Not interested hides the card and Undo brings it back', async () => {

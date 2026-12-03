@@ -21,6 +21,9 @@ export interface LidarrAlbum {
   foreignReleaseId?: string;
 }
 
+/** An album on Lidarr's calendar, with the artist it belongs to. */
+export interface CalendarAlbum { id: number; title: string; artist: string; albumType?: string; releaseDate: string; cover?: string }
+
 /** The MusicBrainz id of the release Lidarr is following (the one whose tracks it uses). */
 function monitoredReleaseId(album: Record<string, unknown>): string | undefined {
   const releases = Array.isArray(album.releases) ? (album.releases as Array<{ foreignReleaseId?: string; monitored?: boolean }>) : [];
@@ -353,6 +356,24 @@ export class LidarrAdapter implements IntegrationAdapter<{ url: string; apiKey: 
     });
     if (!res.ok) return { success: false, message: `Lidarr could not start the search (status ${res.status}).` };
     return { success: true, message: 'Search started. New downloads appear on the Downloads page.' };
+  }
+
+  /** Library albums released between the two days (Lidarr's calendar), with their artist. */
+  async calendar(start: string, end: string): Promise<CalendarAlbum[]> {
+    const { url, apiKey } = this.requireConfig();
+    const res = await fetch(`${url}/api/v1/calendar?start=${start}&end=${end}&includeArtist=true&unmonitored=true`, { headers: { 'X-Api-Key': apiKey }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`Lidarr returned ${res.status} for its calendar.`);
+    const body = (await res.json()) as Array<Record<string, unknown>>;
+    return body.flatMap(a => {
+      const artist = (a.artist as { artistName?: string } | undefined)?.artistName;
+      if (!Number.isFinite(Number(a.id)) || !a.title || !artist || !a.releaseDate) return [];
+      const images = (a.images as Array<{ coverType?: string; url?: string; remoteUrl?: string }>) ?? [];
+      const raw = (images.find(i => i.coverType === 'cover') ?? images[0])?.remoteUrl;
+      return [{
+        id: Number(a.id), title: String(a.title), artist, releaseDate: String(a.releaseDate).slice(0, 10),
+        ...(a.albumType ? { albumType: String(a.albumType) } : {}), ...(raw ? { cover: artProxyUrl(raw) } : {})
+      }];
+    });
   }
 
   async getAlbums(artistId: string | number): Promise<LidarrAlbum[]> {

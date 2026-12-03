@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import './Discover.css';
 import PlyrPlayer from '../components/media/PlyrPlayer';
 import { StatusPill } from '../components/media/StatusPill';
@@ -47,6 +47,7 @@ function Tracks({ tracks }: { tracks: NonNullable<Details['tracks']> }) {
 export default function DiscoverDetails() {
   const { kind, id = '' } = useParams<{ kind: string; id: string }>();
   const navigate = useNavigate();
+  const wanted = useSearchParams()[0].get('release');
   const [item, setItem] = useState<Details | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [trailer, setTrailer] = useState<string | null>(null);
@@ -78,6 +79,9 @@ export default function DiscoverDetails() {
     }).catch(err => { if (live) setError(err.message); });
     return () => { live = false; };
   }, [valid, kind, id]);
+
+  // Coming from the release radar: bring the release into view.
+  const pickedRelease = useCallback((el: HTMLLIElement | null) => el?.scrollIntoView({ block: 'center' }), []);
 
   // On a TV the remote needs somewhere to start: the primary action.
   const loaded = !!item;
@@ -202,7 +206,19 @@ export default function DiscoverDetails() {
           {item.tracks && item.tracks.length > 0
             ? <Tracks tracks={item.tracks} />
             : <p className="detail-story">Song previews are not available for this artist right now.</p>}
-          {item.albums && item.albums.length > 0 && <p className="detail-story-source">Albums: {item.albums.map(a => a.year ? `${a.title} (${a.year})` : a.title).join(', ')}</p>}
+          {item.albums && item.albums.length > 0 && (
+            <>
+              <div className="rail-head"><h2 className="rail-title">Albums and singles</h2></div>
+              <ul className="dc-albums">
+                {item.albums.map(a => (
+                  <li key={`${a.title}-${a.date ?? a.year}`} ref={wanted === a.title ? pickedRelease : undefined} className={wanted === a.title ? 'dc-album dc-album--picked' : 'dc-album'}>
+                    {a.cover ? <img src={a.cover} alt="" loading="lazy" /> : <span className="dc-track-art" aria-hidden="true" />}
+                    <span className="dc-track-text"><strong>{a.title}</strong><small>{a.date ? new Date(`${a.date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : a.year}</small></span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
       )}
 

@@ -15,6 +15,12 @@
 .dc-track-text small { color: var(--color-text-secondary); }
 .dc-track-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--color-accent); color: #fff; flex: none; }
 
+/* An artist's releases; the one the release radar opened is outlined. */
+.dc-albums { list-style: none; margin: 0 0 var(--spacing-md); padding: 0; display: grid; gap: var(--spacing-sm); max-width: 640px; }
+.dc-album { display: flex; align-items: center; gap: var(--spacing-md); padding: 0.55rem 0.8rem; border: 1px solid var(--color-border); border-radius: var(--radius-medium); background: var(--color-surface); }
+.dc-album img, .dc-album .dc-track-art { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; flex: none; background: var(--color-surface-elevated); }
+.dc-album--picked { border-color: var(--color-accent); background: var(--color-surface-elevated); }
+
 /* Coming soon: dated rows under week and month headings. */
 .soon-group { margin-bottom: var(--spacing-xl); }
 .soon-list { list-style: none; margin: var(--spacing-sm) 0 0; padding: 0; display: grid; gap: var(--spacing-sm); max-width: 760px; }

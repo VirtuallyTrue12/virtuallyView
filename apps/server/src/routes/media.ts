@@ -1,5 +1,6 @@
 import { all } from '../db/app-db.js';
 import { currentActor, currentUserId } from '../services/user-context.js';
+import { radarCards } from '../services/release-radar.js';
 import { buildArtistShelves, buildMediaShelves, type ArtistPlay } from '../services/media-shelves.js';
 import { watchSignals } from '../services/watch-signals.js';
 import { fetchMissingSpecials } from '../services/specials.js';
@@ -199,7 +200,8 @@ export default async function mediaRoutes(server: FastifyInstance) {
     const plays = all<ArtistPlay>(
       `SELECT artist_id AS artistId, artist, COUNT(*) AS plays, MAX(played_at) AS lastAt FROM music_plays
        WHERE user_id = ? AND played_at >= ? GROUP BY COALESCE(artist_id, artist) ORDER BY plays DESC`, currentUserId(), since);
-    return { shelves: buildArtistShelves(await artistList(), plays) };
+    const radar = await radarCards().catch(() => []);
+    return { shelves: [...(radar.length ? [{ id: 'release-radar', title: 'Release radar', kind: 'list', items: radar }] : []), ...buildArtistShelves(await artistList(), plays)] };
   });
 
   server.get('/api/movies/:id', async (request, reply) => {

@@ -6,3 +6,4 @@
   font-size: var(--text-xs); font-weight: 600; line-height: 1.4;
 }
 .media-card-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-card-sub-line { display: block; overflow: hidden; text-overflow: ellipsis; }
