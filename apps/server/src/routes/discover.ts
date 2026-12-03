@@ -1,0 +1,34 @@
+import type { FastifyInstance } from 'fastify';
+import { discoverDetails, discoverRows, discoverTrailer, dismiss, isKind, undismiss } from '../services/discover.js';
+
+export default async function discoverRoutes(server: FastifyInstance) {
+  server.get<{ Params: { kind: string } }>('/api/discover/:kind', async (request, reply) => {
+    if (!isKind(request.params.kind)) return reply.code(400).send({ message: 'Choose movie, series or artist.' });
+    return discoverRows(request.params.kind);
+  });
+
+  server.get<{ Params: { kind: string; id: string } }>('/api/discover/:kind/:id', async (request, reply) => {
+    if (!isKind(request.params.kind)) return reply.code(400).send({ message: 'Choose movie, series or artist.' });
+    const found = await discoverDetails(request.params.kind, request.params.id);
+    if (!found) return reply.code(404).send({ message: 'This title is not in Discover any more.' });
+    const { meta: _meta, ...details } = found;
+    return details;
+  });
+
+  server.get<{ Params: { kind: string; id: string } }>('/api/discover/:kind/:id/trailer', async (request, reply) => {
+    if (!isKind(request.params.kind)) return reply.code(400).send({ message: 'Choose movie, series or artist.' });
+    return { youtubeId: await discoverTrailer(request.params.kind, request.params.id).catch(() => null) };
+  });
+
+  // "Not interested": hidden for this profile, and counted against the title's genres, decade and so on.
+  server.post<{ Params: { kind: string; id: string } }>('/api/discover/:kind/:id/dismiss', async (request, reply) => {
+    if (!isKind(request.params.kind) || !(await dismiss(request.params.kind, request.params.id))) return reply.code(404).send({ message: 'This title is not in Discover any more.' });
+    return { ok: true };
+  });
+
+  server.delete<{ Params: { kind: string; id: string } }>('/api/discover/:kind/:id/dismiss', async (request, reply) => {
+    if (!isKind(request.params.kind)) return reply.code(400).send({ message: 'Choose movie, series or artist.' });
+    undismiss(request.params.kind, request.params.id);
+    return { ok: true };
+  });
+}

@@ -2795,3 +2795,104 @@ describe('Books (mocked APIs)', () => {
     expect(puts.some(p => String(p.position ?? '').startsWith('epubcfi('))).toBe(true);
   });
 });
+
+describe('Discover (mocked APIs)', () => {
+  const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  const parent = { id: 'u-parent', username: 'Parent', role: 'admin', createdAt: '2026-01-01T00:00:00.000Z', shown: true, isKid: false, hasPin: false, profileAvatar: { color: '#e50914', emoji: '' } };
+  const ava = { id: 'u-ava', username: 'Ava', role: 'user', createdAt: '2026-01-03T00:00:00.000Z', shown: true, isKid: true, maxRating: 'PG', hasPin: false, profileAvatar: { color: '#fb8c00', emoji: '🐻' } };
+  const card = (type: string, id: string, title: string, reason: string) => ({ id: `${type}:${id}`, type, title, year: 1995, artwork: {}, reason, href: `/discover/${type}/${id}` });
+  const heat = card('movie', '949', 'Heat', 'Because you watched Collateral');
+  const dune = card('movie', '438631', 'Dune', 'Popular now');
+  let dismissed: string[] = [];
+  let requests: Array<Record<string, unknown>> = [];
+
+  const mockApis = async (me: typeof parent) => {
+    dismissed = []; requests = [];
+    await page.route('**/api/**', r => r.fulfill(json({})));
+    await page.route('**/api/auth/status', r => r.fulfill(json({ enabled: true, setupRequired: false, signupOpen: false, authenticated: true, user: me })));
+    await page.route('**/api/onboarding', r => r.fulfill(json({ required: false })));
+    await page.route('**/api/notifications', r => r.fulfill(json({ unread: 0, items: [] })));
+    await page.route('**/api/profiles', r => r.fulfill(json({ profiles: [], currentId: me.id })));
+    await page.route(/youtube|ytimg/, r => r.abort());
+    await page.route('**/api/discover/movie', r => r.fulfill(json({ rows: [
+      { id: 'for-you', title: 'For you', kind: 'forYou', items: [heat, dune].filter(c => !dismissed.includes(c.id)) },
+      { id: 'popular', title: 'Popular now', kind: 'popular', items: [dune] }
+    ] })));
+    await page.route('**/api/discover/series', r => r.fulfill(json({ rows: [{ id: 'popular', title: 'Popular now', kind: 'popular', items: [card('series', '82', 'Severance', 'Popular now')] }] })));
+    await page.route('**/api/discover/artist', r => r.fulfill(json({ rows: [{ id: 'popular', title: 'Trending', kind: 'popular', items: [card('artist', '27', 'Daft Punk', 'Popular now')] }] })));
+    await page.route('**/api/discover/movie/949', r => r.fulfill(json({ id: 'movie:949', kind: 'movie', title: 'Heat', year: 1995, overview: 'A crew of thieves.', genres: ['Crime', 'Thriller'], rating: 8.3, runtime: 170, providerId: '949', youtubeId: 'abcdefghijk', hidden: dismissed.includes('movie:949') })));
+    await page.route('**/api/discover/movie/949/dismiss', r => {
+      if (r.request().method() === 'POST') dismissed.push('movie:949'); else dismissed = dismissed.filter(d => d !== 'movie:949');
+      return r.fulfill(json({ ok: true }));
+    });
+    await page.route('**/api/discover/artist/27', r => r.fulfill(json({ id: 'artist:27', kind: 'artist', title: 'Daft Punk', genres: [], tracks: [{ title: 'One More Time', album: 'Discovery', preview: '/preview.m4a' }], albums: [], hidden: false })));
+    await page.route('**/api/discover/artist/27/trailer', r => r.fulfill(json({ youtubeId: 'zyxwvutsrqp' })));
+    await page.route('**/api/requests', r => {
+      if (r.request().method() !== 'POST') return r.fulfill(json({ items: [] }));
+      requests.push(r.request().postDataJSON());
+      return r.fulfill(json({ ok: true, request: { id: 'request-1', title: 'Heat', status: 'searching' } }));
+    });
+  };
+
+  afterEach(async () => {
+    await page.evaluate(() => localStorage.clear()).catch(() => undefined);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
+  it('shows rows on each tab and remembers the last tab for this viewer', async () => {
+    await mockApis(parent);
+    await page.goto(base + '/discover');
+    await page.getByRole('heading', { name: 'For you' }).waitFor();
+    expect(await page.getByRole('heading', { name: 'Popular now' }).count()).toBe(1);
+    expect(await page.getByText('Because you watched Collateral').count()).toBe(1);
+    await page.getByRole('radio', { name: 'TV shows' }).click();
+    await page.getByRole('link', { name: 'View Severance' }).waitFor();
+    await page.getByRole('radio', { name: 'Music' }).click();
+    await page.getByRole('link', { name: 'View Daft Punk' }).waitFor();
+    await page.getByRole('heading', { name: 'Trending' }).waitFor();
+    await page.reload();
+    await page.getByRole('link', { name: 'View Daft Punk' }).waitFor();
+    expect(await page.evaluate(() => localStorage.getItem('vv-discover-tab:u-parent'))).toBe('artist');
+    // No sideways scroll on the page.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  it('opens a card to its page with a trailer, and Request sends the source ids', async () => {
+    await mockApis(parent);
+    await page.goto(base + '/discover');
+    await page.getByRole('link', { name: 'View Heat' }).first().click();
+    await page.getByRole('heading', { name: 'Heat', level: 1 }).waitFor();
+    await page.getByRole('heading', { name: 'Trailer' }).waitFor();
+    await page.getByRole('button', { name: 'Request', exact: true }).click();
+    await page.getByRole('button', { name: /^Requested/ }).waitFor();
+    expect(requests).toEqual([{ title: 'Heat', mediaType: 'movie', selectedProviderId: '949' }]);
+  });
+
+  it('an artist page lists song previews and a music video', async () => {
+    await mockApis(parent);
+    await page.goto(base + '/discover/artist/27');
+    await page.getByRole('button', { name: 'Play a preview of One More Time' }).waitFor();
+    await page.getByRole('heading', { name: 'Music video' }).waitFor();
+  });
+
+  it('Not interested hides the card and Undo brings it back', async () => {
+    await mockApis(parent);
+    await page.goto(base + '/discover');
+    await page.getByRole('link', { name: 'View Heat' }).first().click();
+    await page.getByRole('button', { name: 'Not interested' }).click();
+    await page.waitForURL('**/discover');
+    await page.getByRole('link', { name: 'View Dune' }).first().waitFor();
+    expect(await page.getByRole('link', { name: 'View Heat' }).count()).toBe(0);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.getByRole('link', { name: 'View Heat' }).first().waitFor();
+    expect(dismissed).toEqual([]);
+  });
+
+  it('a Kids profile has no Discover page or link', async () => {
+    await mockApis(ava);
+    await page.route('**/api/dashboard', r => r.fulfill(json({ kids: true, hero: null, heroCandidates: [], rails: [] })));
+    await page.goto(base + '/discover');
+    await page.waitForURL(url => new URL(url).pathname === '/');
+    expect(await page.locator('.nav').getByText('Discover', { exact: true }).count()).toBe(0);
+  });
+});

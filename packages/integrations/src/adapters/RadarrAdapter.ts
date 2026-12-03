@@ -5,9 +5,65 @@ import { getArrQueue, removeArrQueueItem, getArrHistory } from '../arr-common.js
 import { setMinimumSeeders, type MinimumSeedersResult } from '../indexer-seeders.js';
 import { TtlCache } from '../ttl-cache.js';
 import { radarrRatings } from '../arr-ratings.js';
+import { artProxyUrl } from '../art-proxy.js';
 
 
 export interface ReleaseInfo { status?: string | undefined; inCinemas?: string | undefined; digitalRelease?: string | undefined; physicalRelease?: string | undefined }
+
+/** One film from Radarr's discover list: what a person could request, with its own metadata. */
+export interface DiscoverMovie {
+  tmdbId: number;
+  title: string;
+  year?: number;
+  overview?: string;
+  poster?: string;
+  backdrop?: string;
+  genres: string[];
+  runtime?: number;
+  certification?: string;
+  studio?: string;
+  collection?: string;
+  language?: string;
+  youtubeTrailerId?: string;
+  /** Best of the IMDb / TMDB scores, 0 to 10. */
+  rating?: number;
+  popularity: number;
+  isTrending: boolean;
+  isPopular: boolean;
+  isRecommendation: boolean;
+  isExcluded: boolean;
+}
+
+/** Radarr's discover list rows, reduced to what Discover uses (artwork goes through the art proxy at a card-friendly size). */
+export function parseDiscoverMovies(rows: unknown): DiscoverMovie[] {
+  if (!Array.isArray(rows)) return [];
+  const image = (row: { images?: Array<{ coverType?: string; remoteUrl?: string }> }, type: string, size: string) => {
+    const url = row.images?.find(i => i.coverType === type)?.remoteUrl;
+    return url ? artProxyUrl(url.replace('/original/', `/${size}/`)) : undefined;
+  };
+  return rows.flatMap((raw: Record<string, any>) => {
+    if (!raw || typeof raw.title !== 'string' || !Number.isInteger(raw.tmdbId) || raw.tmdbId <= 0) return [];
+    const scores = [raw.ratings?.imdb?.value, raw.ratings?.tmdb?.value].filter((v): v is number => typeof v === 'number' && v > 0);
+    const poster = image(raw, 'poster', 'w500');
+    const backdrop = image(raw, 'fanart', 'w1280');
+    return [{
+      tmdbId: raw.tmdbId, title: raw.title,
+      ...(raw.year ? { year: raw.year } : {}),
+      ...(raw.overview ? { overview: raw.overview } : {}),
+      ...(poster ? { poster } : {}), ...(backdrop ? { backdrop } : {}),
+      genres: Array.isArray(raw.genres) ? raw.genres.filter((g: unknown) => typeof g === 'string') : [],
+      ...(raw.runtime ? { runtime: raw.runtime } : {}),
+      ...(raw.certification ? { certification: raw.certification } : {}),
+      ...(raw.studio ? { studio: raw.studio } : {}),
+      ...(typeof raw.collection?.title === 'string' && raw.collection.title ? { collection: raw.collection.title } : {}),
+      ...(raw.originalLanguage?.name ? { language: raw.originalLanguage.name } : {}),
+      ...(raw.youTubeTrailerId ? { youtubeTrailerId: raw.youTubeTrailerId } : {}),
+      ...(scores.length ? { rating: Math.max(...scores) } : {}),
+      popularity: Number(raw.popularity) || 0,
+      isTrending: !!raw.isTrending, isPopular: !!raw.isPopular, isRecommendation: !!raw.isRecommendation, isExcluded: !!raw.isExcluded
+    }];
+  });
+}
 
 /** "1:26:03" to seconds. */
 function clockToSeconds(clock: string | undefined): number | undefined {
@@ -25,10 +81,13 @@ export class RadarrAdapter implements IntegrationAdapter<{ url: string; apiKey: 
   // every range of a file. A library of any real size made that tens to hundreds of full-catalogue Radarr
   // calls over one playback. The single key ('all') mirrors the single upstream endpoint used either way.
   private libraryCache = new TtlCache<Media[]>(10_000, 1, 5 * 60_000);
+  // The discover list takes seconds to build and changes slowly: a few hours fresh, and an old copy still serves while Radarr is down.
+  private discoverCache = new TtlCache<DiscoverMovie[]>(3 * 3_600_000, 1, 24 * 3_600_000);
 
   async connect(config: { url: string; apiKey: string }) {
     this.config = config;
     this.libraryCache.clear();
+    this.discoverCache.clear();
     return { connected: true, message: 'Connected to Radarr' };
   }
 
@@ -39,6 +98,19 @@ export class RadarrAdapter implements IntegrationAdapter<{ url: string; apiKey: 
 
   async healthCheck() {
     return arrHealthCheck(this.config, 'v3');
+  }
+
+  /** Radarr's own discover list (recommendations, trending, popular), for the Discover page. */
+  async discoverMovies(): Promise<DiscoverMovie[]> {
+    return this.discoverCache.get('all', async () => {
+      const { url, apiKey } = this.requireConfig();
+      const res = await fetch(`${url}/api/v3/importlist/movie?includeRecommendations=true&includeTrending=true&includePopular=true`, {
+        headers: { 'X-Api-Key': apiKey },
+        signal: AbortSignal.timeout(90_000)
+      });
+      if (!res.ok) throw new Error(`Radarr returned ${res.status} for its discover list.`);
+      return parseDiscoverMovies(await res.json());
+    });
   }
 
   async setMinimumSeeders(minimum: number): Promise<MinimumSeedersResult> {

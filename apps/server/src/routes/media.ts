@@ -1,6 +1,7 @@
 import { all } from '../db/app-db.js';
 import { currentActor, currentUserId } from '../services/user-context.js';
-import { buildArtistShelves, buildMediaShelves, type ArtistPlay, type MediaSignals } from '../services/media-shelves.js';
+import { buildArtistShelves, buildMediaShelves, type ArtistPlay } from '../services/media-shelves.js';
+import { watchSignals } from '../services/watch-signals.js';
 import { fetchMissingSpecials } from '../services/specials.js';
 import { detectSeries } from '../services/segments.js';
 import type { FastifyInstance } from 'fastify';
@@ -8,8 +9,8 @@ import type { Media } from '@virtuallyview/types';
 import type { RadarrAdapter, SonarrAdapter } from '@virtuallyview/integrations';
 import { getAdapter } from '../services/registry.js';
 import { getRequests } from '../services/requests.js';
-import { allWatchProgress, getWatchProgress, progressForLibrary } from '../services/progress.js';
-import { flagSignalRows, flagsForLibrary, getFlags, getThumb } from '../services/user-flags.js';
+import { getWatchProgress, progressForLibrary } from '../services/progress.js';
+import { flagsForLibrary, getFlags, getThumb } from '../services/user-flags.js';
 import { ensureCast, freshCast, getCastCache, setCastCache, type CastMember } from '../services/cast.js';
 import { seriesCast } from '../services/cast-more.js';
 import { sweepConcertMovies, withoutConcerts } from '../services/concert-movies.js';
@@ -191,21 +192,6 @@ export default async function mediaRoutes(server: FastifyInstance) {
   server.get('/api/artists', artistList);
 
   // Personal shelves from what this viewer watched, finished, thumbed and played.
-  const watchSignals = (): MediaSignals => {
-    const progress = new Map<string, { percent: number; at: string }>();
-    // Newest first, so the first row seen for a show (through its episodes) is the latest one.
-    for (const r of allWatchProgress()) {
-      const id = r.mediaType === 'movie' ? r.mediaId : r.mediaType === 'episode' ? r.context : null;
-      if (id && !progress.has(id)) progress.set(id, { percent: r.percent, at: r.updatedAt });
-    }
-    const flags = flagSignalRows();
-    return {
-      progress,
-      finished: new Map(flags.filter(r => r.watched).map(r => [r.mediaId, r.updatedAt])),
-      thumbsUp: new Set(flags.filter(r => r.thumb === 1).map(r => r.mediaId)),
-      thumbsDown: new Set(flags.filter(r => r.thumb === -1).map(r => r.mediaId))
-    };
-  };
   server.get('/api/movies/shelves', async () => ({ shelves: buildMediaShelves('movie', await movieList(), watchSignals()) }));
   server.get('/api/series/shelves', async () => ({ shelves: buildMediaShelves('series', await seriesList(), watchSignals()) }));
   server.get('/api/artists/shelves', async () => {

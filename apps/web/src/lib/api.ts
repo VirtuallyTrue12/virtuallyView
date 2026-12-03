@@ -273,6 +273,21 @@ export interface MediaPlaybackInfo {
 /** A personal shelf on Movies, TV shows or Music. */
 export interface MediaShelf { id: string; title: string; kind: string; items: MediaItem[] }
 
+/** Sent after "Not interested" is undone, so an open Discover page puts the title back. */
+export const DISCOVER_CHANGED = 'vv-discover-changed';
+export type DiscoverKind = 'movie' | 'series' | 'artist';
+export interface DiscoverRows { rows: Array<{ id: string; title: string; kind: string; items: Array<MediaItem & { href: string }> }>; notice?: string }
+export interface DiscoverDetails {
+  id: string; kind: DiscoverKind; title: string; year?: number; overview?: string; genres: string[]; poster?: string; backdrop?: string;
+  rating?: number; runtime?: number; certification?: string; studio?: string; network?: string; language?: string; seasons?: number; status?: string;
+  /** The id a request is made by: TMDB for films, TheTVDB for shows. */
+  providerId?: string; youtubeId?: string; fans?: number;
+  tracks?: Array<{ title: string; album?: string; cover?: string; preview: string }>;
+  albums?: Array<{ title: string; year?: number; cover?: string }>;
+  request?: { id: string; status: string };
+  hidden: boolean;
+}
+
 export type Rail = {
   id: string;
   title: string;
@@ -920,6 +935,11 @@ export const api = {
   getTrailer: (id: string) => getJSON<{ youtubeId: string | null }>(`/api/media/${encodeURIComponent(id)}/trailer`),
   series: () => getJSON<SeriesItem[]>('/api/series'),
   artists: () => getJSON<MediaItem[]>('/api/artists'),
+  discover: (kind: DiscoverKind) => getJSON<DiscoverRows>(`/api/discover/${kind}`),
+  discoverDetails: (kind: DiscoverKind, id: string) => getJSON<DiscoverDetails>(`/api/discover/${kind}/${encodeURIComponent(id)}`),
+  discoverTrailer: (kind: DiscoverKind, id: string) => getJSON<{ youtubeId: string | null }>(`/api/discover/${kind}/${encodeURIComponent(id)}/trailer`),
+  discoverDismiss: (kind: DiscoverKind, id: string) => postJSON<{ ok: boolean }>(`/api/discover/${kind}/${encodeURIComponent(id)}/dismiss`),
+  discoverUndismiss: (kind: DiscoverKind, id: string) => deleteJSON<{ ok: boolean }>(`/api/discover/${kind}/${encodeURIComponent(id)}/dismiss`),
   movieShelves: () => getJSON<{ shelves: MediaShelf[] }>('/api/movies/shelves'),
   seriesShelves: () => getJSON<{ shelves: MediaShelf[] }>('/api/series/shelves'),
   artistShelves: () => getJSON<{ shelves: MediaShelf[] }>('/api/artists/shelves'),

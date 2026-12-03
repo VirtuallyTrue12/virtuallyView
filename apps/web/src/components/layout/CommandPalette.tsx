@@ -6,7 +6,7 @@ import { useRadio } from '../radio/RadioProvider';
 type Command = { label: string; group: string; keywords?: string; action: () => void };
 
 const PAGES: [string, string, string?][] = [
-  ['Home', '/'], ['Movies', '/movies', 'films'], ['TV shows', '/series', 'series episodes'], ['Music', '/music', 'songs artists albums'],
+  ['Home', '/'], ['Movies', '/movies', 'films'], ['TV shows', '/series', 'series episodes'], ['Music', '/music', 'songs artists albums'], ['Discover', '/discover', 'recommendations suggestions new'],
   ['Radio', '/radio', 'stations'], ['Live TV', '/live', 'channels'], ['Videos', '/videos', 'youtube'], ['Photos', '/photos'],
   ['Books', '/books', 'audiobooks comics'], ['Offline wiki', '/wiki', 'wikipedia'], ['Requests', '/requests', 'add new'],
   ['Downloads', '/downloads', 'torrents queue'], ['Activity', '/activity', 'history'], ['Statistics', '/statistics'],

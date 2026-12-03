@@ -53,8 +53,8 @@ function genreShelves<T extends { id: string; genres?: string[] }>(items: T[], t
     .slice(0, 4).map(([g, l]) => ({ id: `genre-${g}`, title: titled(g), kind: 'genre', items: l }));
 }
 
-/** The shelves for a movie or show library. Titles that are not downloaded yet stay in the grid only. */
-export function buildMediaShelves<T extends ShelfItem>(kind: 'movie' | 'series', items: T[], signals: MediaSignals, limit = 20): MediaShelf<T>[] {
+/** How much a viewer engaged with each title: finished 3, started 1 to 2, thumbs up +2, thumbs down -2. Shared with Discover. */
+export function engagementOf<T extends ShelfItem>(kind: 'movie' | 'series', signals: MediaSignals) {
   const percentOf = (i: T) => signals.progress.get(i.id)?.percent ?? i.watchProgress ?? 0;
   // A show's progress is its latest episode's: finishing one episode is not finishing the show.
   const isFinished = (i: T) => !!i.watched || signals.finished.has(i.id) || (kind === 'movie' && percentOf(i) >= 90);
@@ -64,6 +64,12 @@ export function buildMediaShelves<T extends ShelfItem>(kind: 'movie' | 'series',
     const p = percentOf(i);
     return (isFinished(i) ? 3 : started(i) ? 1 + p / 50 : 0) + (signals.thumbsUp.has(i.id) ? 2 : 0);
   };
+  return { percentOf, isFinished, started, engagement };
+}
+
+/** The shelves for a movie or show library. Titles that are not downloaded yet stay in the grid only. */
+export function buildMediaShelves<T extends ShelfItem>(kind: 'movie' | 'series', items: T[], signals: MediaSignals, limit = 20): MediaShelf<T>[] {
+  const { percentOf, isFinished, started, engagement } = engagementOf<T>(kind, signals);
   const taste = tasteOf(items, mediaFeatures, engagement);
   const pool = items.filter(i => i.status === 'available' && !signals.thumbsDown.has(i.id));
   const shelves: MediaShelf<T>[] = [];

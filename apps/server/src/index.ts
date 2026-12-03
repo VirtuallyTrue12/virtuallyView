@@ -39,6 +39,8 @@ import importExistingRoutes from './routes/import-existing.js';
 import offlineRoutes from './routes/offline.js';
 import ratingRoutes from './routes/ratings.js';
 import homeLayoutRoutes from './routes/home-layout.js';
+import discoverRoutes from './routes/discover.js';
+import { startDiscover } from './services/discover.js';
 import { recordChange } from './services/settings-history.js';
 import lyricsRoutes from './routes/lyrics.js';
 import musicDiscoveryRoutes from './routes/music-discovery.js';
@@ -540,6 +542,7 @@ const start = async () => {
   await server.register(tvAppRoutes);
   await server.register(ratingRoutes);
   await server.register(homeLayoutRoutes);
+  await server.register(discoverRoutes);
 
   // In production (Docker, `npm start`) the built web app ships alongside the
   // server, so one process serves both the API and the UI on one port. In
@@ -589,6 +592,7 @@ const start = async () => {
   startBacklogSearch();
   startAutoHeal();
   startMusicVideoFiler();
+  startDiscover();
   try {
     const port = Number(process.env.PORT ?? 3000);
     await server.listen({ port, host: '0.0.0.0' });

@@ -35,7 +35,7 @@ export type RequestOutcome =
   | { kind: 'ok'; message: string; request?: RequestItem }
   | { kind: 'ambiguous'; message: string; candidates: RequestCandidate[] }
   | { kind: 'unreleased'; message: string; candidate: RequestCandidate }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string; code?: string };
 
 /** Create a request and classify the answer; the 409 candidate list is kept. */
 export async function submitRequest(body: {
@@ -70,7 +70,7 @@ export async function submitRequest(body: {
       }
       if (candidates.length > 0) return { kind: 'ambiguous', message, candidates };
     }
-    return { kind: 'error', message };
+    return { kind: 'error', message, ...(data.code ? { code: data.code } : {}) };
   } catch (err) {
     return { kind: 'error', message: (err as Error).message };
   }

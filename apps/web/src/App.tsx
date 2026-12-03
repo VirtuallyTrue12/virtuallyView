@@ -19,6 +19,8 @@ const ConcertPlayer = lazy(() => import('./pages/ConcertPlayer'));
 const AlbumDetails = lazy(() => import('./pages/AlbumDetails'));
 const PlaylistDetail = lazy(() => import('./pages/PlaylistDetail'));
 const Requests = lazy(() => import('./pages/Requests'));
+const Discover = lazy(() => import('./pages/Discover'));
+const DiscoverDetails = lazy(() => import('./pages/DiscoverDetails'));
 const Search = lazy(() => import('./pages/Search'));
 const Downloads = lazy(() => import('./pages/Downloads'));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -224,6 +226,8 @@ export default function App() {
         <Route path="/series/:id/watch/:episodeId" element={<EpisodePlayer />} />
         <Route path="/music" element={<Music />} />
         <Route path="/requests" element={forGrownUps(<Requests />)} />
+        <Route path="/discover" element={forGrownUps(<Discover />)} />
+        <Route path="/discover/:kind/:id" element={forGrownUps(<DiscoverDetails />)} />
         <Route path="/activity" element={<Activity />} />
         <Route path="/search" element={<Search />} />
         <Route path="/downloads" element={forGrownUps(<Downloads />)} />

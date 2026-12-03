@@ -3,7 +3,7 @@
 
 /** Pages and APIs for requests, downloads, settings, apps and diagnostics. Every method is refused for a Kids profile. */
 const KIDS_BLOCKED = [
-  '/api/requests', '/api/downloads', '/api/diagnostics', '/api/apps', '/api/troubleshoot',
+  '/api/requests', '/api/discover', '/api/downloads', '/api/diagnostics', '/api/apps', '/api/troubleshoot',
   '/api/settings', '/api/server-settings', '/api/integrations', '/api/services', '/api/onboarding',
   '/api/setup', '/api/system', '/api/indexers', '/api/backup', '/api/kiwix/config', '/api/library', '/api/live/schedule', '/api/live/series',
   '/api/radio/record', '/api/radio/recordings',

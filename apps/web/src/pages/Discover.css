@@ -1,0 +1,18 @@
+/* Discover: the tab bar sits close to the rows, and song previews on an artist's page. */
+.discover .seg { margin-bottom: var(--spacing-lg); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.discover-notice { color: var(--color-text-secondary); margin: var(--spacing-lg) 0; max-width: 60ch; }
+
+.dc-tracks { list-style: none; margin: 0 0 var(--spacing-md); padding: 0; display: grid; gap: var(--spacing-sm); max-width: 640px; }
+.dc-track {
+  display: flex; align-items: center; gap: var(--spacing-md); width: 100%; padding: 0.55rem 0.8rem; text-align: left;
+  border: 1px solid var(--color-border); border-radius: var(--radius-medium); background: var(--color-surface); color: inherit; cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.dc-track:hover, .dc-track:focus-visible, .dc-track[aria-pressed='true'] { background: var(--color-surface-elevated); border-color: var(--color-accent); }
+.dc-track img, .dc-track-art { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; flex: none; background: var(--color-surface-elevated); }
+.dc-track-text { display: grid; min-width: 0; flex: 1; }
+.dc-track-text strong, .dc-track-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dc-track-text small { color: var(--color-text-secondary); }
+.dc-track-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--color-accent); color: #fff; flex: none; }
+
+@media (prefers-reduced-motion: reduce) { .dc-track { transition: none; } }

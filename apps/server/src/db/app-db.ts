@@ -326,6 +326,34 @@ function open(): DatabaseSync {
       lines TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    -- Discover: shows worth suggesting, crawled slowly from TVmaze (see services/discover-tvmaze.ts).
+    CREATE TABLE IF NOT EXISTS discover_tv_pool (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      year INTEGER,
+      genres TEXT NOT NULL DEFAULT '[]',
+      language TEXT,
+      network TEXT,
+      type TEXT,
+      rating REAL,
+      weight INTEGER NOT NULL DEFAULT 0,
+      poster TEXT,
+      tvdb INTEGER,
+      imdb TEXT
+    );
+    CREATE TABLE IF NOT EXISTS discover_state (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+    -- Titles a profile said "not interested" in. meta holds what the taste needs (genres, decade, ...).
+    CREATE TABLE IF NOT EXISTS discover_dismissed (
+      user_id TEXT NOT NULL,
+      media_key TEXT NOT NULL,
+      meta TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, media_key)
+    );
   `);
   // Older databases kept one shared progress table; move it to per-user rows
   // (existing rows become 'shared' and stay visible until a user has their own).
