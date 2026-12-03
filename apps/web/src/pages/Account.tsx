@@ -8,6 +8,7 @@ import { Avatar } from '../components/ui/Avatar';
 import QuickConnectApprove from '../components/settings/QuickConnectApprove';
 import { pictureToAvatar } from '../lib/avatar-image';
 import { MyProfile } from '../components/settings/ProfileSettings';
+import { TuneSuggestions } from '../components/discover/TuneSuggestions';
 
 /** Your own account: who you are, your password, and the devices signed in as you. */
 export default function Account() {
@@ -156,6 +157,8 @@ export default function Account() {
           <QuickConnectApprove />
         </Section>
       </div>
+
+      <TuneSuggestions />
 
       <Section title="Signed-in devices" help="Sign out any device you do not recognise." aside={sessions.length > 1 ? <button className="btn btn-secondary btn-sm" type="button" onClick={() => void signOutOthers()} disabled={busy === 'others'}>Sign out other devices</button> : undefined}>
         <ul className="st-list">

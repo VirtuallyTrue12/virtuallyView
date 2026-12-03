@@ -5,6 +5,7 @@ import { MediaRail } from '../components/media/MediaRail';
 import { LoadError, SkeletonGrid } from '../components/home/Skeletons';
 import { EmptyState, PageHeader, Seg } from '../components/ui/Page';
 import { ComingSoonList } from '../components/discover/ComingSoonList';
+import { MovieNight } from '../components/discover/MovieNight';
 import { api, DISCOVER_CHANGED, type DiscoverKind, type DiscoverRows } from '../lib/api';
 
 type Tab = DiscoverKind | 'soon';
@@ -58,7 +59,7 @@ export default function Discover() {
   return (
     <main className="page browse-library discover">
       <AmbientBackdrop art={tab === 'soon' ? undefined : ambientOf(data?.rows[0]?.items[0])} />
-      <PageHeader title="Discover" sub="Titles that are not in your library yet, picked for this profile" />
+      <PageHeader title="Discover" sub="Titles that are not in your library yet, picked for this profile" actions={tab === 'movie' || tab === 'series' ? <MovieNight kind={tab} /> : undefined} />
       <Seg<Tab> label="What to discover" value={tab} onChange={choose} options={TABS} />
       {ready && tab === 'soon' && <ComingSoonList />}
       {loading && <SkeletonGrid />}

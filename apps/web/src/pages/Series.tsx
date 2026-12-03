@@ -68,7 +68,7 @@ export default function Series() {
         <EmptyState icon="search" title="Nothing matches these filters" action={<button className="btn btn-secondary" type="button" onClick={() => lib.setView(v => ({ ...v, query: '', state: 'all', genre: '', letter: '', studio: '', collection: '' }))}>Clear filters</button>} />
       )}
 
-      {!loading && !error && plain && <MediaShelves shelves={shelves} allTitle="All TV shows" />}
+      {!loading && !error && plain && <MediaShelves shelves={shelves} allTitle="All TV shows" whyKind="series" />}
 
       {!loading && !error && lib.shown.length > 0 && (
         <div className="media-grid browse-grid">

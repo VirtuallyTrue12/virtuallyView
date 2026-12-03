@@ -143,7 +143,7 @@ export default function Music() {
       {!loading && items.length > 0 && (
         <section aria-label="Artists">
           {(items.length > 12 || lib.filtered) && <LibraryControls view={lib.view} setView={lib.setView} genres={lib.genres} letters={lib.letters} total={items.length} shown={lib.shown.length} onSurprise={surprise} showRuntime={false} />}
-          {plain && <MediaShelves shelves={shelves} allTitle="All artists" />}
+          {plain && <MediaShelves shelves={shelves} allTitle="All artists" whyKind="artists" />}
           {lib.shown.length === 0 && <div className="empty-state">Nothing matches these filters.</div>}
           <div className="media-grid">
             {lib.shown.map(item => (

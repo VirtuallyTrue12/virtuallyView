@@ -9,7 +9,9 @@ import { watchSignals } from './watch-signals.js';
 import { flagsForLibrary } from './user-flags.js';
 import { normalizeArtist } from './music-videos.js';
 import { findTrailer } from './trailers.js';
-import { buildArtistRows, buildDiscoverRows, discoverFeatures, discoverTaste, playWeight, type DiscoverCandidate, type DiscoverRow, type TopArtist } from './discover-rank.js';
+import { blendWeights } from './taste-tuning.js';
+import { getTuning } from './tuning-store.js';
+import { buildArtistRows, buildDiscoverRows, discoverFeatures, discoverTaste, explain, playWeight, quality, type DiscoverCandidate, type DiscoverRow, type Explanation, type TopArtist } from './discover-rank.js';
 import { loadSchedule, startTvCrawl, tvDetails, tvPoster, tvPool, tvPremieres, type TvRow } from './discover-tvmaze.js';
 import { isOut, isSaved, outLabel, removeTitle, saveTitle, savedTitles } from './watchlist.js';
 import type { ReleaseDates } from './release-check.js';
@@ -69,7 +71,7 @@ export type VideoCandidate = DiscoverCandidate & { poster?: string; kind: 'movie
 export const movieCandidate = (m: DiscoverMovie): VideoCandidate => ({
   key: `movie:${m.tmdbId}`, alt: [`tmdb:${m.tmdbId}`, titleKey(m.title, m.year)], kind: 'movie', title: m.title, ...(m.year ? { year: m.year } : {}),
   genres: m.genres, ...(m.language ? { language: m.language } : {}), ...(m.studio ? { studio: m.studio } : {}), ...(m.collection ? { collection: m.collection } : {}),
-  ...(m.rating ? { rating: m.rating } : {}),
+  ...(m.rating ? { rating: m.rating } : {}), ...(m.certification ? { certification: m.certification } : {}),
   // TMDB popularity is open ended: a log scale, with a nudge for what Radarr marks trending or popular.
   popularity: Math.min(1, Math.log10(1 + m.popularity) / 2 + (m.isTrending ? 0.1 : 0) + (m.isPopular ? 0.05 : 0)),
   ...(m.poster ? { poster: m.poster } : {})
@@ -151,7 +153,7 @@ async function videoRows(kind: 'movie' | 'series'): Promise<DiscoverRows> {
   const mine = list.length ? [{ id: 'my-list', title: 'My list', kind: 'list' as const, items: list.map(c => ({ ...c })) }] : [];
   if (!candidates.length) return { rows: mine, ...(notice ? { notice } : {}) };
   const { exclude, taste, anchors } = await tasteContext(kind, candidates);
-  const rows = buildDiscoverRows(candidates, { taste, anchors, exclude });
+  const rows = buildDiscoverRows(candidates, { taste, anchors, exclude, tuning: getTuning() });
   return { rows: [...mine, ...rows.map(r => ({ ...r, items: r.items.map(toCard) }))], ...(notice ? { notice } : {}) };
 }
 
@@ -200,6 +202,22 @@ async function artistRows(): Promise<DiscoverRows> {
 
 export function discoverRows(kind: DiscoverKind): Promise<DiscoverRows> {
   return kind === 'artist' ? artistRows() : videoRows(kind);
+}
+
+/** Why a Discover title is suggested to this profile. Null when it is not on offer any more. */
+export async function whyThis(kind: DiscoverKind, rawId: string): Promise<Explanation | null> {
+  const key = `${kind}:${Number(rawId)}`;
+  if (kind === 'artist') {
+    const { top } = await artistInputs();
+    const from = top.filter(t => t.related.some(r => r.key === key)).sort((a, b) => b.weight - a.weight).slice(0, 3).map(t => t.name);
+    return { reason: from.length ? `Like ${from.join(' and ')}` : 'Popular now', matched: [], from, tastePct: from.length ? 100 : 0, popularityPct: from.length ? 0 : 100 };
+  }
+  const { candidates } = await videoCandidates(kind);
+  const c = candidates.find(x => x.key === key);
+  if (!c) return null;
+  const { taste, anchors } = await tasteContext(kind, candidates);
+  const tuning = getTuning();
+  return explain(taste, discoverFeatures(c), anchors, 'watched', { tasteShare: blendWeights(tuning).taste, quality: quality(c, tuning) });
 }
 
 // ---------- Details ----------

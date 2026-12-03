@@ -11,6 +11,7 @@ import { ScanButton } from '../components/media/ScanButton';
 import { LibraryControls, useLibraryView } from '../components/media/LibraryControls';
 import { MediaShelves, useShelves } from '../components/media/MediaShelves';
 import { LoadError, SkeletonGrid } from '../components/home/Skeletons';
+import { MovieNight } from '../components/discover/MovieNight';
 
 export default function Movies() {
   const navigate = useNavigate();
@@ -48,6 +49,7 @@ export default function Movies() {
         sub={!loading && !error ? `${items.length} in your library` : undefined}
         actions={<>
           <button className="btn btn-primary" type="button" onClick={() => navigate('/search')}><SvgIcon name="plus" size={17} /> Request a title</button>
+          <MovieNight kind="movie" />
           <ImportExisting kind="movies" onImported={() => { api.movies().then(setItems).catch(() => undefined); }} />
           <ScanButton type="movie" />
           <OpenMediaFolder kind="movies" />
@@ -68,7 +70,7 @@ export default function Movies() {
         <EmptyState icon="search" title="Nothing matches these filters" action={<button className="btn btn-secondary" type="button" onClick={() => lib.setView(v => ({ ...v, query: '', state: 'all', genre: '', letter: '', studio: '', collection: '' }))}>Clear filters</button>} />
       )}
 
-      {!loading && !error && plain && <MediaShelves shelves={shelves} allTitle="All movies" />}
+      {!loading && !error && plain && <MediaShelves shelves={shelves} allTitle="All movies" whyKind="movies" />}
 
       {!loading && !error && lib.shown.length > 0 && (
         <div className="media-grid browse-grid">

@@ -9,7 +9,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { makeZip } from '../unit/fixtures/books-zip.js';
 
 const root = process.cwd();
@@ -2871,6 +2871,89 @@ describe('Discover (mocked APIs)', () => {
     expect(await page.evaluate(() => localStorage.getItem('vv-discover-tab:u-parent'))).toBe('artist');
     // No sideways scroll on the page.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  describe('movie night, why this and tuning', () => {
+    const asha = { id: 'u-asha', name: 'Asha', avatar: { color: '#1e88e5', emoji: '' }, hasPin: false, isKid: false };
+    const ravi = { id: 'u-ravi', name: 'Ravi', avatar: { color: '#43a047', emoji: '' }, hasPin: false, isKid: false };
+    const why = { reason: 'Because you watched Collateral', matched: ['Crime', '1990s', 'English'], from: ['Collateral', 'Drive'], tastePct: 70, popularityPct: 30 };
+
+    it('Movie night: pick profiles, then see the library row and the to-request row', async () => {
+      await mockApis(parent);
+      const asked: string[] = [];
+      await page.route('**/api/profiles', r => r.fulfill(json({ profiles: [asha, ravi], currentId: 'u-asha' })));
+      await page.route('**/api/discover/movie-night**', r => {
+        asked.push(new URL(r.request().url()).search);
+        return r.fulfill(json({ library: [{ ...card('movie', 'lib1', 'Arrival', 'Great for Asha and Ravi'), href: '/movies/lib1' }], request: [{ ...heat, reason: 'Great for Asha' }] }));
+      });
+      await page.goto(base + '/discover');
+      await page.getByRole('button', { name: 'Movie night' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Movie night' });
+      // The current profile starts picked; one is not enough.
+      await dialog.getByRole('button', { name: 'Asha' }).waitFor();
+      expect(await dialog.getByRole('button', { name: 'Asha' }).getAttribute('aria-pressed')).toBe('true');
+      expect(await dialog.getByRole('button', { name: 'Show picks' }).isDisabled()).toBe(true);
+      await dialog.getByRole('button', { name: 'Ravi' }).click();
+      await dialog.getByRole('button', { name: 'Show picks' }).click();
+      await dialog.getByRole('heading', { name: 'In your library' }).waitFor();
+      await dialog.getByRole('heading', { name: 'To request' }).waitFor();
+      await dialog.getByText('Great for Asha and Ravi').waitFor();
+      await dialog.getByText('Great for Asha', { exact: true }).waitFor();
+      expect(asked).toEqual(['?kind=movie&profiles=u-asha,u-ravi']);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+
+    it('Movie night is on the Movies page too', async () => {
+      await mockApis(parent);
+      await page.route('**/api/movies', r => r.fulfill(json([])));
+      await page.goto(base + '/movies');
+      await page.getByRole('button', { name: 'Movie night' }).waitFor();
+    });
+
+    it('Why this? opens a sheet with the reason, what matched, where it came from and the split', async () => {
+      await mockApis(parent);
+      await page.route('**/api/discover/movie/949/why', r => r.fulfill(json(why)));
+      await page.goto(base + '/discover/movie/949');
+      await page.getByRole('button', { name: /Why this\?/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Why this?' });
+      await sheet.getByText('Because you watched Collateral').waitFor();
+      for (const word of ['Crime', '1990s', 'English', 'Collateral, Drive']) await sheet.getByText(word, { exact: true }).waitFor();
+      await sheet.getByText('70%').waitFor();
+      await page.keyboard.press('Escape');
+      expect(await sheet.count()).toBe(0);
+    });
+
+    it('a For you shelf on the library page has Why this? under each title', async () => {
+      await mockApis(parent);
+      const title = { id: 'm1', type: 'movie', title: 'Arrival', year: 2016, status: 'available', artwork: {} };
+      await page.route('**/api/movies', r => r.fulfill(json([title])));
+      await page.route('**/api/movies/shelves', r => r.fulfill(json({ shelves: [{ id: 'for-you', title: 'For you', kind: 'forYou', items: [title] }] })));
+      await page.route('**/api/movies/m1/why', r => r.fulfill(json(why)));
+      await page.goto(base + '/movies');
+      await page.getByRole('button', { name: 'Why this? Arrival' }).click();
+      await page.getByRole('dialog', { name: 'Why this?' }).getByText('1990s', { exact: true }).waitFor();
+    });
+
+    it('the sliders save after a moment and Reset puts them back', async () => {
+      await mockApis(parent);
+      let saved: Record<string, number> = { era: 0, region: 0, gems: 0 };
+      const puts: Array<Record<string, number>> = [];
+      await page.route('**/api/taste-tuning', r => {
+        const method = r.request().method();
+        if (method === 'PUT') { saved = r.request().postDataJSON(); puts.push(saved); } else if (method === 'DELETE') saved = { era: 0, region: 0, gems: 0 };
+        return r.fulfill(json(saved));
+      });
+      await page.goto(base + '/account');
+      await page.getByRole('heading', { name: 'Tune my suggestions' }).waitFor();
+      await page.getByRole('slider', { name: 'Newer or classics' }).fill('0.5');
+      await page.getByRole('slider', { name: 'Popular or hidden gems' }).fill('-1');
+      await vi.waitFor(() => expect(puts.length).toBeGreaterThan(0));
+      expect(puts[puts.length - 1]).toEqual({ era: 0.5, region: 0, gems: -1 });
+      await page.getByRole('button', { name: 'Reset' }).click();
+      await vi.waitFor(async () => expect(await page.getByRole('slider', { name: 'Newer or classics' }).inputValue()).toBe('0'));
+      expect(await page.getByRole('slider', { name: 'Popular or hidden gems' }).inputValue()).toBe('0');
+      expect(saved).toEqual({ era: 0, region: 0, gems: 0 });
+    });
   });
 
   describe('ambient background', () => {

@@ -348,6 +348,13 @@ function open(): DatabaseSync {
       week TEXT NOT NULL,
       items TEXT NOT NULL DEFAULT '[]'
     );
+    -- Tune my suggestions: one profile's three sliders, each -1 to 1 (see services/taste-tuning.ts).
+    CREATE TABLE IF NOT EXISTS taste_tuning (
+      user_id TEXT PRIMARY KEY,
+      era REAL NOT NULL DEFAULT 0,
+      region REAL NOT NULL DEFAULT 0,
+      gems REAL NOT NULL DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS discover_state (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL

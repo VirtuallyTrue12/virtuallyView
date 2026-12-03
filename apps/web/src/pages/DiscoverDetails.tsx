@@ -5,6 +5,7 @@ import PlyrPlayer from '../components/media/PlyrPlayer';
 import { StatusPill } from '../components/media/StatusPill';
 import { BackButton } from '../components/layout/BackButton';
 import { HeroBackdrop } from '../components/media/HeroBackdrop';
+import { WhyThis } from '../components/discover/WhyThis';
 import { QualitySelect } from '../components/requests/QualitySelect';
 import { SvgIcon } from '../components/ui/SvgIcon';
 import { toast } from '../components/ui/Toast';
@@ -193,6 +194,7 @@ export default function DiscoverDetails() {
                   <SvgIcon name="eye-off" size={18} /> {item.hidden ? 'Show in Discover again' : 'Not interested'}
                 </button>
               </div>
+              {kind && <WhyThis title={item.title} load={() => api.discoverWhy(kind, id)} />}
               {notice && <div className={`notice notice--${notice.tone}`} role="status">{notice.text}</div>}
               {requester.picker}
             </div>

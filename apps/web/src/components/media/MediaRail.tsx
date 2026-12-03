@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MediaCard } from './MediaCard';
 import { StatusPill } from './StatusPill';
-import type { Rail, DownloadItem, MediaItem } from '../../lib/api';
+import type { Rail, DownloadItem, MediaItem, WhyThis as WhyAnswer } from '../../lib/api';
 import { SvgIcon } from '../ui/SvgIcon';
 import { RankedCard } from '../home/RankedCard';
+import { WhyThis } from '../discover/WhyThis';
 
 const TYPE_LABEL: Record<string, string> = { movie: 'Movie', series: 'TV show', artist: 'Music', video: 'Video' };
 
-export function MediaRail({ rail }: { rail: Rail }) {
+/** `why` puts a "Why this?" link under each card (the For you shelves). */
+export function MediaRail({ rail, why }: { rail: Rail; why?: (item: MediaItem) => Promise<WhyAnswer> }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -79,6 +81,7 @@ export function MediaRail({ rail }: { rail: Rail }) {
             />
           );
           const rank = (item as MediaItem).rank;
+          if (why) return <div key={item.id} className="rail-why">{card}<WhyThis title={(item as MediaItem).title} load={() => why(item as MediaItem)} /></div>;
           return rank ? <RankedCard key={item.id} rank={rank}>{card}</RankedCard> : card;
         })}
       </div>

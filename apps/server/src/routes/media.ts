@@ -1,7 +1,8 @@
 import { all } from '../db/app-db.js';
 import { currentActor, currentUserId } from '../services/user-context.js';
 import { radarCards } from '../services/release-radar.js';
-import { buildArtistShelves, buildMediaShelves, type ArtistPlay } from '../services/media-shelves.js';
+import { buildArtistShelves, buildMediaShelves, explainArtist, explainShelfItem, type ArtistPlay } from '../services/media-shelves.js';
+import { getTuning } from '../services/tuning-store.js';
 import { watchSignals } from '../services/watch-signals.js';
 import { fetchMissingSpecials } from '../services/specials.js';
 import { detectSeries } from '../services/segments.js';
@@ -193,13 +194,17 @@ export default async function mediaRoutes(server: FastifyInstance) {
   server.get('/api/artists', artistList);
 
   // Personal shelves from what this viewer watched, finished, thumbed and played.
-  server.get('/api/movies/shelves', async () => ({ shelves: buildMediaShelves('movie', await movieList(), watchSignals()) }));
-  server.get('/api/series/shelves', async () => ({ shelves: buildMediaShelves('series', await seriesList(), watchSignals()) }));
+  server.get('/api/movies/shelves', async () => ({ shelves: buildMediaShelves('movie', await movieList(), watchSignals(), 20, getTuning()) }));
+  server.get('/api/series/shelves', async () => ({ shelves: buildMediaShelves('series', await seriesList(), watchSignals(), 20, getTuning()) }));
+  // "Why this?" for a title on a For you shelf.
+  server.get<{ Params: { id: string } }>('/api/movies/:id/why', async (request, reply) => explainShelfItem('movie', await movieList(), watchSignals(), request.params.id) ?? reply.code(404).send({ message: 'Not in your library.' }));
+  server.get<{ Params: { id: string } }>('/api/series/:id/why', async (request, reply) => explainShelfItem('series', await seriesList(), watchSignals(), request.params.id) ?? reply.code(404).send({ message: 'Not in your library.' }));
+  const recentPlays = () => all<ArtistPlay>(
+    `SELECT artist_id AS artistId, artist, COUNT(*) AS plays, MAX(played_at) AS lastAt FROM music_plays
+     WHERE user_id = ? AND played_at >= ? GROUP BY COALESCE(artist_id, artist) ORDER BY plays DESC`, currentUserId(), new Date(Date.now() - 90 * 86_400_000).toISOString());
+  server.get<{ Params: { id: string } }>('/api/artists/:id/why', async (request, reply) => explainArtist(await artistList(), recentPlays(), request.params.id) ?? reply.code(404).send({ message: 'Not in your library.' }));
   server.get('/api/artists/shelves', async () => {
-    const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
-    const plays = all<ArtistPlay>(
-      `SELECT artist_id AS artistId, artist, COUNT(*) AS plays, MAX(played_at) AS lastAt FROM music_plays
-       WHERE user_id = ? AND played_at >= ? GROUP BY COALESCE(artist_id, artist) ORDER BY plays DESC`, currentUserId(), since);
+    const plays = recentPlays();
     const radar = await radarCards().catch(() => []);
     return { shelves: [...(radar.length ? [{ id: 'release-radar', title: 'Release radar', kind: 'list', items: radar }] : []), ...buildArtistShelves(await artistList(), plays)] };
   });

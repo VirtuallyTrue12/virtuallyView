@@ -1,4 +1,6 @@
 import { similarity, tasteOf, type Features } from './taste.js';
+import { explain, type Explanation } from './discover-rank.js';
+import { homeLanguage, NO_TUNING, tuningBonus, type Tuning } from './taste-tuning.js';
 
 // Personal shelves for Movies, TV shows and Music, ranked by the same taste vector as Books: what this person
 // finished, started, thumbed up or played becomes weights over genres, collection, studio and decade.
@@ -12,6 +14,7 @@ export interface ShelfItem {
   genres?: string[];
   collection?: string;
   studio?: string;
+  language?: string;
   createdAt: Date | string;
   watchProgress?: number;
   watched?: boolean;
@@ -68,9 +71,12 @@ export function engagementOf<T extends ShelfItem>(kind: 'movie' | 'series', sign
 }
 
 /** The shelves for a movie or show library. Titles that are not downloaded yet stay in the grid only. */
-export function buildMediaShelves<T extends ShelfItem>(kind: 'movie' | 'series', items: T[], signals: MediaSignals, limit = 20): MediaShelf<T>[] {
+export function buildMediaShelves<T extends ShelfItem>(kind: 'movie' | 'series', items: T[], signals: MediaSignals, limit = 20, tuning: Tuning = NO_TUNING, thisYear?: number): MediaShelf<T>[] {
   const { percentOf, isFinished, started, engagement } = engagementOf<T>(kind, signals);
   const taste = tasteOf(items, mediaFeatures, engagement);
+  // The sliders need a home language, which the shelves' own taste vector does not carry.
+  const home = homeLanguage(tasteOf(items, i => new Map(i.language ? [[`l:${i.language.toLowerCase()}`, 1]] : []), engagement));
+  const forYouScore = (i: T) => similarity(taste, mediaFeatures(i)) + tuningBonus(tuning, i, home, thisYear);
   const pool = items.filter(i => i.status === 'available' && !signals.thumbsDown.has(i.id));
   const shelves: MediaShelf<T>[] = [];
   const add = (shelf: MediaShelf<T>, minimum = 1) => { if (shelf.items.length >= minimum) shelves.push({ ...shelf, items: shelf.items.slice(0, limit) }); };
@@ -82,7 +88,7 @@ export function buildMediaShelves<T extends ShelfItem>(kind: 'movie' | 'series',
 
   if (taste.size) {
     const fresh = pool.filter(i => !isFinished(i) && !started(i));
-    add({ id: 'for-you', title: 'For you', kind: 'forYou', items: fresh.map(i => ({ i, s: similarity(taste, mediaFeatures(i)) })).filter(x => x.s > FOR_YOU_MIN).sort((a, b) => b.s - a.s).map(x => x.i) });
+    add({ id: 'for-you', title: 'For you', kind: 'forYou', items: fresh.filter(i => similarity(taste, mediaFeatures(i)) > FOR_YOU_MIN).map(i => ({ i, s: forYouScore(i) })).sort((a, b) => b.s - a.s).map(x => x.i) });
     const anchor = items.filter(i => engagement(i) >= 1).sort((a, b) => lastAt(b) - lastAt(a))[0];
     if (anchor) {
       const like = mediaFeatures(anchor);
@@ -105,15 +111,21 @@ export function buildMediaShelves<T extends ShelfItem>(kind: 'movie' | 'series',
 
 export interface ArtistPlay { artistId: string | null; artist: string; plays: number; lastAt: string }
 
-/** The shelves for the music library, from what was played in the last 90 days and the favourites. */
-export function buildArtistShelves<T extends ShelfItem>(artists: T[], plays: ArtistPlay[], limit = 20): MediaShelf<T>[] {
-  const features = (a: T): Features => mediaFeatures({ genres: a.genres });
+/** Which artists were played (first matching play row wins) and the taste vector that makes of them, plus favourites. */
+function artistTaste<T extends ShelfItem>(artists: T[], plays: ArtistPlay[]) {
   const playOf = new Map<T, ArtistPlay>();
   for (const p of plays) {
     const a = artists.find(x => x.id === p.artistId) ?? artists.find(x => x.title.toLowerCase() === p.artist.toLowerCase());
     if (a && !playOf.has(a)) playOf.set(a, p);
   }
-  const taste = tasteOf(artists, features, a => (playOf.has(a) ? 1 + Math.log(playOf.get(a)!.plays) : 0) + (a.favorite ? 2 : 0));
+  const taste = tasteOf(artists, (a: T) => mediaFeatures({ genres: a.genres }), a => (playOf.has(a) ? 1 + Math.log(playOf.get(a)!.plays) : 0) + (a.favorite ? 2 : 0));
+  return { taste, playOf };
+}
+
+/** The shelves for the music library, from what was played in the last 90 days and the favourites. */
+export function buildArtistShelves<T extends ShelfItem>(artists: T[], plays: ArtistPlay[], limit = 20): MediaShelf<T>[] {
+  const features = (a: T): Features => mediaFeatures({ genres: a.genres });
+  const { taste, playOf } = artistTaste(artists, plays);
   const pool = artists.filter(a => a.status === 'available');
   const shelves: MediaShelf<T>[] = [];
   const add = (shelf: MediaShelf<T>, minimum = 1) => { if (shelf.items.length >= minimum) shelves.push({ ...shelf, items: shelf.items.slice(0, limit) }); };
@@ -131,4 +143,23 @@ export function buildArtistShelves<T extends ShelfItem>(artists: T[], plays: Art
   add({ id: 'favorites', title: 'Your favourites', kind: 'favorites', items: pool.filter(a => a.favorite) });
   for (const s of genreShelves(pool, taste)) add(s, 3);
   return shelves;
+}
+
+/** Why a library title is on a shelf's For you row: the shelf's own taste vector and the titles it came from. */
+export function explainShelfItem<T extends ShelfItem>(kind: 'movie' | 'series', items: T[], signals: MediaSignals, id: string): Explanation | null {
+  const item = items.find(i => i.id === id);
+  if (!item) return null;
+  const { engagement } = engagementOf<T>(kind, signals);
+  const at = (i: T) => Math.max(time(signals.progress.get(i.id)?.at), time(signals.finished.get(i.id)));
+  const anchors = items.filter(i => i.id !== id && engagement(i) >= 1).sort((a, b) => at(b) - at(a)).map(i => ({ title: i.title, features: mediaFeatures(i), at: at(i) }));
+  return explain(tasteOf(items, mediaFeatures, engagement), mediaFeatures(item), anchors);
+}
+
+/** The same for a music library, from the artists played and favourited. */
+export function explainArtist<T extends ShelfItem>(artists: T[], plays: ArtistPlay[], id: string): Explanation | null {
+  const artist = artists.find(a => a.id === id);
+  if (!artist) return null;
+  const { taste, playOf } = artistTaste(artists, plays);
+  const anchors = artists.filter(a => a.id !== id && playOf.has(a)).sort((a, b) => time(playOf.get(b)!.lastAt) - time(playOf.get(a)!.lastAt)).map(a => ({ title: a.title, features: mediaFeatures({ genres: a.genres }), at: time(playOf.get(a)!.lastAt) }));
+  return explain(taste, mediaFeatures({ genres: artist.genres }), anchors, 'listened');
 }

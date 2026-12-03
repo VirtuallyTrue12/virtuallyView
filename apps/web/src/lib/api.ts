@@ -276,6 +276,11 @@ export interface MediaShelf { id: string; title: string; kind: string; items: Me
 /** Sent after "Not interested" is undone, so an open Discover page puts the title back. */
 export const DISCOVER_CHANGED = 'vv-discover-changed';
 export type DiscoverKind = 'movie' | 'series' | 'artist';
+/** "Why this?": the reason, what matched, the titles it came from, and how much was taste against popularity. */
+export interface WhyThis { reason: string; matched: string[]; from: string[]; tastePct: number; popularityPct: number }
+export interface MovieNight { library: Array<MediaItem & { href: string }>; request: Array<MediaItem & { href: string }>; notice?: string }
+/** Tune my suggestions: each slider from -1 to 1, 0 being the default. */
+export interface TasteTuning { era: number; region: number; gems: number }
 export interface DiscoverRows { rows: Array<{ id: string; title: string; kind: string; items: Array<MediaItem & { href: string }> }>; notice?: string }
 export interface DiscoverDetails {
   id: string; kind: DiscoverKind; title: string; year?: number; overview?: string; genres: string[]; poster?: string; backdrop?: string;
@@ -949,6 +954,12 @@ export const api = {
   artists: () => getJSON<MediaItem[]>('/api/artists'),
   discover: (kind: DiscoverKind) => getJSON<DiscoverRows>(`/api/discover/${kind}`),
   discoverDetails: (kind: DiscoverKind, id: string) => getJSON<DiscoverDetails>(`/api/discover/${kind}/${encodeURIComponent(id)}`),
+  discoverWhy: (kind: DiscoverKind, id: string) => getJSON<WhyThis>(`/api/discover/${kind}/${encodeURIComponent(id)}/why`),
+  libraryWhy: (kind: 'movies' | 'series' | 'artists', id: string) => getJSON<WhyThis>(`/api/${kind}/${encodeURIComponent(id)}/why`),
+  movieNight: (kind: 'movie' | 'series', profiles: string[]) => getJSON<MovieNight>(`/api/discover/movie-night?kind=${kind}&profiles=${profiles.map(encodeURIComponent).join(',')}`),
+  tasteTuning: () => getJSON<TasteTuning>('/api/taste-tuning'),
+  saveTasteTuning: (t: TasteTuning) => putJSON<TasteTuning>('/api/taste-tuning', t),
+  resetTasteTuning: () => deleteJSON<TasteTuning>('/api/taste-tuning'),
   discoverTrailer: (kind: DiscoverKind, id: string) => getJSON<{ youtubeId: string | null }>(`/api/discover/${kind}/${encodeURIComponent(id)}/trailer`),
   discoverDismiss: (kind: DiscoverKind, id: string) => postJSON<{ ok: boolean }>(`/api/discover/${kind}/${encodeURIComponent(id)}/dismiss`),
   comingSoon: () => getJSON<ComingSoon>('/api/discover/coming-soon'),

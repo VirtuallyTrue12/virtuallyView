@@ -39,3 +39,34 @@ html.tv .soon-poster { width: 72px; }
 @media (max-width: 480px) { .soon-item { flex-wrap: wrap; } .soon-text { flex-basis: calc(100% - 52px - var(--spacing-md)); } .soon-item .btn, .soon-lib { margin-left: calc(52px + var(--spacing-md)); } }
 
 @media (prefers-reduced-motion: reduce) { .dc-track { transition: none; } }
+
+/* Why this?: the sheet's reason, chips and the taste-against-popularity bar. */
+.rail-why { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; scroll-snap-align: start; }
+.why-sheet { display: grid; gap: var(--spacing-md); }
+.why-sheet h3 { margin: 0 0 var(--spacing-xs); font-size: var(--text-sm); color: var(--color-text-secondary); font-weight: 600; }
+.why-sheet p { margin: 0; }
+.why-reason { font-size: var(--text-lg); font-weight: 600; }
+.why-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--spacing-xs); }
+.why-chips li { padding: 0.25rem 0.7rem; border-radius: 999px; background: var(--color-surface-elevated); border: 1px solid var(--color-border); }
+.why-bar { height: 8px; border-radius: 999px; background: var(--color-surface-elevated); overflow: hidden; margin-bottom: var(--spacing-xs); }
+.why-bar span { display: block; height: 100%; background: var(--color-accent); }
+.why-split { color: var(--color-text-secondary); font-size: var(--text-sm); }
+
+/* Movie night: profile avatars to tick, then the two rows. */
+.mn { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); }
+.mn-help { margin: 0; color: var(--color-text-secondary); font-size: var(--text-sm); }
+.mn-people { display: flex; flex-wrap: wrap; gap: var(--spacing-md); }
+.mn-person { display: grid; justify-items: center; gap: 0.4rem; padding: 0.6rem 0.8rem; min-width: 88px; border-radius: var(--radius-medium); border: 2px solid transparent; background: var(--color-surface); color: inherit; cursor: pointer; }
+.mn-person[aria-pressed='true'] { border-color: var(--color-accent); background: var(--color-surface-elevated); }
+.mn-person:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+.mn .btn-primary { justify-self: start; }
+html.tv .mn-person { min-width: 120px; font-size: var(--text-lg); }
+
+/* Tune my suggestions: three sliders with a word at each end. */
+.tune { display: grid; gap: var(--spacing-lg); max-width: 640px; }
+.tune-row { display: grid; gap: var(--spacing-xs); }
+.tune-row input[type='range'] { width: 100%; accent-color: var(--color-accent); min-height: 32px; }
+.tune-ends { display: flex; justify-content: space-between; gap: var(--spacing-md); color: var(--color-text-secondary); font-size: var(--text-sm); }
+.tune-ends span:last-child { text-align: right; }
+/* The TV zooms the page, so the dialog's own height limit has to shrink by the same amount to fit the screen. */
+html.tv .dlg:has(.mn) { max-height: calc(86vh / var(--tv-zoom, 1)); }
