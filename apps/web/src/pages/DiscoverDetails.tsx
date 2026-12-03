@@ -7,6 +7,8 @@ import { BackButton } from '../components/layout/BackButton';
 import { HeroBackdrop } from '../components/media/HeroBackdrop';
 import { WhyThis } from '../components/discover/WhyThis';
 import { QualitySelect } from '../components/requests/QualitySelect';
+import { SeasonModeSelect } from '../components/requests/SeasonModeSelect';
+import type { SeasonMode } from '../lib/api';
 import { SvgIcon } from '../components/ui/SvgIcon';
 import { toast } from '../components/ui/Toast';
 import { api, DISCOVER_CHANGED, type DiscoverDetails as Details, type DiscoverKind } from '../lib/api';
@@ -53,6 +55,7 @@ export default function DiscoverDetails() {
   const [error, setError] = useState<string | null>(null);
   const [trailer, setTrailer] = useState<string | null>(null);
   const [quality, setQuality] = useState('');
+  const [seasonMode, setSeasonMode] = useState<SeasonMode | ''>('');
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const requester = useRequester((outcome, base) => {
     // A film or show whose exact id did not match the lookup is asked about, instead of failing the same way again.
@@ -95,9 +98,10 @@ export default function DiscoverDetails() {
     if (!item || !isKind(kind)) return;
     setNotice({ tone: 'ok', text: `Looking up "${item.title}"…` });
     void requester.submit({
-      title: item.title, mediaType: kind, ...(item.providerId ? { selectedProviderId: item.providerId } : item.year ? { year: item.year } : {}), ...(item.poster ? { poster: item.poster } : {}), ...(quality ? { qualityProfile: quality } : {})
+      title: item.title, mediaType: kind, ...(item.providerId ? { selectedProviderId: item.providerId } : item.year ? { year: item.year } : {}), ...(item.poster ? { poster: item.poster } : {}), ...(quality ? { qualityProfile: quality } : {}),
+      ...(kind === 'series' && seasonMode ? { seasonMode } : {})
     });
-  }, [item, kind, quality, requester]);
+  }, [item, kind, quality, seasonMode, requester]);
 
   const toggleSaved = async () => {
     if (!item || !isKind(kind)) return;
@@ -180,6 +184,7 @@ export default function DiscoverDetails() {
                 ) : (
                   <>
                     <QualitySelect mediaType={item.kind} value={quality} onChange={setQuality} compact />
+                    {item.kind === 'series' && <SeasonModeSelect value={seasonMode} onChange={setSeasonMode} seasons={item.seasons} compact />}
                     <button className="btn btn-primary btn-lg" type="button" onClick={request} disabled={requester.busy}>
                       <SvgIcon name="plus" size={18} /> {requester.busy ? 'Looking it up…' : 'Request'}
                     </button>

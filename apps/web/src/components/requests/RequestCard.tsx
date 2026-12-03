@@ -80,7 +80,7 @@ export function RequestCard({ item, poster, isAdmin, busy, selecting, selected, 
           <h3 className="rq-title">{item.title}{item.year ? <span className="rq-year"> {item.year}</span> : null}</h3>
           <Pill tone={line.tone === 'info' ? 'info' : line.tone}>{item.status === 'available' ? 'Ready' : item.status === 'failed' ? 'Failed' : item.status === 'cancelled' ? 'Cancelled' : item.status === 'pending' ? 'Waiting' : item.status === 'searching' ? 'Finding' : item.status === 'downloading' ? 'Downloading' : 'Filing'}</Pill>
         </div>
-        <p className="rq-meta">{KIND_WORD[item.mediaType] ?? item.mediaType}{item.requester ? ` · requested by ${item.requester}` : ''}{item.qualityProfile ? ` · ${item.qualityProfile}` : ''}</p>
+        <p className="rq-meta">{KIND_WORD[item.mediaType] ?? item.mediaType}{item.requester ? ` · requested by ${item.requester}` : ''}{item.qualityProfile ? ` · ${item.qualityProfile}` : ''}{item.season !== undefined ? ` · ${item.season === 'all' ? 'every missing season' : `season ${item.season}`}` : item.seasonMode ? ` · ${item.seasonMode === 'whole' ? 'whole show' : 'season by season'}` : ''}</p>
 
         {step >= 0 && item.status !== 'cancelled' && (
           <ol className="rq-steps" aria-label={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}>

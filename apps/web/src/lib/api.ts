@@ -80,6 +80,9 @@ export type RequestStatus =
 
 export type MediaKind = 'movie' | 'series' | 'artist';
 
+/** Shows: every season at once, or one season at a time. */
+export type SeasonMode = 'whole' | 'season-by-season';
+
 export interface RequestItem {
   id: string;
   title: string;
@@ -93,6 +96,9 @@ export interface RequestItem {
   qualityProfile?: string;
   rootFolder?: string;
   requester?: string;
+  seasonMode?: SeasonMode;
+  /** A request for more of a show already in the library. */
+  season?: number | 'all';
   events?: Array<{ at: string; text: string }>;
   selectedProviderId?: string;
   providerId?: string;
@@ -980,7 +986,8 @@ export const api = {
     postJSON<{ artistId: string; chosen: string; candidates: CoverCandidate[] }>(`/api/artists/${encodeURIComponent(id)}/covers`, { url }),
   serie: (id: string) => getJSON<SeriesItem>(`/api/series/${encodeURIComponent(id)}`),
   serieEpisodes: (id: string) =>
-    getJSON<{ seriesId: string; episodes: EpisodeItem[] }>(`/api/series/${encodeURIComponent(id)}/episodes`),
+    getJSON<{ seriesId: string; episodes: EpisodeItem[]; seasons?: Array<{ number: number; state: 'ready' | 'coming' | 'later' | 'unaired' }> }>(`/api/series/${encodeURIComponent(id)}/episodes`),
+  getWholeShow: (id: string) => postJSON<{ ok: boolean; message: string }>(`/api/series/${encodeURIComponent(id)}/get-all`),
   subtitles: (streamUrl: string) => getJSON<{ subtitles: SubtitleTrack[] }>(`${streamUrl}/subtitles`),
   pullSubtitles: async (path: string, language = 'en'): Promise<{ success: boolean; message: string }> => {
     // Not found/unavailable (422/503) is an expected, displayable outcome here, not an exception - but
@@ -1074,7 +1081,7 @@ export const api = {
   qualityProfiles: (mediaType: string) => getJSON<{ profiles: Array<{ id: number; name: string }>; defaultName: string }>(`/api/quality-profiles?mediaType=${encodeURIComponent(mediaType)}`),
   titleQuality: (mediaType: string, id: string) => getJSON<{ profiles: Array<{ id: number; name: string }>; current: number | null }>(`/api/quality/${encodeURIComponent(mediaType)}/${encodeURIComponent(id)}`),
   setTitleQuality: (mediaType: string, id: string, profileId: number, search = true) => postJSON<{ success: boolean; message: string }>(`/api/quality/${encodeURIComponent(mediaType)}/${encodeURIComponent(id)}`, { profileId, search }),
-  createRequest: (body: { title: string; year?: number; overview?: string; mediaType?: MediaKind; selectedProviderId?: string; qualityProfile?: string }) =>
+  createRequest: (body: { title: string; year?: number; overview?: string; mediaType?: MediaKind; selectedProviderId?: string; qualityProfile?: string; seasonMode?: SeasonMode }) =>
     postJSON<{ ok: boolean; request?: RequestItem; message?: string; code?: string }>('/api/requests', body),
   approveRequest: (id: string) => postJSON<RequestItem>(`/api/requests/${encodeURIComponent(id)}/approve`),
   cancelRequest: (id: string) => postJSON<RequestItem>(`/api/requests/${encodeURIComponent(id)}/cancel`),

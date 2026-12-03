@@ -1,6 +1,6 @@
 import { IntegrationAdapter } from '../adapter-interface.js';
 import { Media, MediaStatus, Download } from '@virtuallyview/types';
-import { runArrCommand, arrHealthCheck, lookupRequestCandidates, selectRequestCandidate, resolveAddTargets, listUnmappedFolders, listRootFolders, listQualityProfiles, changeQualityProfile, currentQualityProfileId, type QualityProfile, type RequestSelectionInput, type RequestAddResult } from '../request-identity.js';
+import { runArrCommand, arrHealthCheck, lookupRequestCandidates, selectRequestCandidate, resolveAddTargets, listUnmappedFolders, listRootFolders, listQualityProfiles, changeQualityProfile, currentQualityProfileId, type QualityProfile, type RequestSelectionInput, type RequestAddResult, type SeasonMode } from '../request-identity.js';
 import { getArrQueue, removeArrQueueItem, getArrHistory } from '../arr-common.js';
 import { setMinimumSeeders, type MinimumSeedersResult } from '../indexer-seeders.js';
 import { TtlCache } from '../ttl-cache.js';
@@ -334,6 +334,7 @@ export class SonarrAdapter implements IntegrationAdapter<{ url: string; apiKey: 
     } }));
     if ('failure' in selection) return selection.failure;
     const match = selection.candidate;
+    const seasonMode = req.existingPath ? undefined : req.seasonMode ?? ((match.seasonCount ?? 0) >= 3 ? 'season-by-season' : 'whole');
 
     // Read the real quality profile + root folder from the connected Sonarr
     // instead of hardcoding IDs/paths that may not exist on this instance.
@@ -353,9 +354,11 @@ export class SonarrAdapter implements IntegrationAdapter<{ url: string; apiKey: 
         rootFolderPath: targets.rootFolderPath,
         monitored: true,
         ...(req.existingPath ? { path: req.existingPath } : {}),
+        // Seasons that air later are still picked up when they appear.
+        ...(seasonMode === 'season-by-season' ? { monitorNewItems: 'all' } : {}),
         addOptions: req.existingPath
           ? { monitor: 'existing', searchForMissingEpisodes: false, searchForCutoffUnmetEpisodes: false }
-          : { searchForMissingEpisodes: true }
+          : { ...(seasonMode === 'season-by-season' ? { monitor: 'firstSeason' } : {}), searchForMissingEpisodes: true }
       }),
       signal: AbortSignal.timeout(4000)
     });
@@ -367,9 +370,40 @@ export class SonarrAdapter implements IntegrationAdapter<{ url: string; apiKey: 
     const added = typeof json === 'function' ? await json.call(addRes) as { id?: number } : {};
     return {
       success: true, mediaId: added.id ? `sonarr-${added.id}` : undefined,
-      qualityProfile: targets.qualityProfileName, rootFolder: targets.rootFolderPath,
+      qualityProfile: targets.qualityProfileName, rootFolder: targets.rootFolderPath, seasonMode,
       message: `Queued "${match.title}" in Sonarr`
     };
+  }
+
+  /**
+   * Monitor whole seasons of a show that is already in Sonarr and search for them ('all' = every season
+   * that still has aired episodes without a file). Returns the seasons it started on.
+   */
+  async monitorSeasons(seriesId: string, which: number[] | 'all'): Promise<{ success: boolean; message: string; seasons: number[] }> {
+    const { url, apiKey } = this.requireConfig();
+    const numeric = Number(seriesId.replace(/^sonarr-/, ''));
+    const headers = { 'X-Api-Key': apiKey, 'Content-Type': 'application/json' };
+    const now = Date.now();
+    const episodes = await this.getEpisodes(seriesId);
+    const wanted = (n: number) => which === 'all' ? episodes.some(e => e.seasonNumber === n && !e.hasFile && (!e.airDate || Date.parse(e.airDate) <= now)) : which.includes(n);
+    const seasons = [...new Set(episodes.map(e => e.seasonNumber))].filter(n => n > 0 && wanted(n));
+    if (!seasons.length) return { success: true, message: 'Nothing is missing.', seasons };
+    const seriesRes = await fetch(`${url}/api/v3/series/${numeric}`, { headers, signal: AbortSignal.timeout(8000) });
+    if (!seriesRes.ok) return { success: false, message: `Sonarr could not open the show (status ${seriesRes.status}).`, seasons: [] };
+    const series = await seriesRes.json() as { seasons?: Array<{ seasonNumber: number; monitored?: boolean }>; monitored?: boolean };
+    for (const season of series.seasons ?? []) if (seasons.includes(season.seasonNumber)) season.monitored = true;
+    series.monitored = true;
+    const put = await fetch(`${url}/api/v3/series/${numeric}`, { method: 'PUT', headers, body: JSON.stringify(series), signal: AbortSignal.timeout(8000) });
+    if (!put.ok) return { success: false, message: `Sonarr could not change the show (status ${put.status}).`, seasons: [] };
+    const ids = episodes.filter(e => seasons.includes(e.seasonNumber) && !e.monitored).map(e => Number(e.id.replace(/^episode-/, '')));
+    if (ids.length) {
+      const mon = await fetch(`${url}/api/v3/episode/monitor`, { method: 'PUT', headers, body: JSON.stringify({ episodeIds: ids, monitored: true }), signal: AbortSignal.timeout(8000) });
+      if (!mon.ok) return { success: false, message: `Sonarr could not monitor the episodes (status ${mon.status}).`, seasons: [] };
+    }
+    for (const seasonNumber of seasons) {
+      await runArrCommand({ url, apiKey }, 'v3', { name: 'SeasonSearch', seriesId: numeric, seasonNumber }, `a search for season ${seasonNumber}`);
+    }
+    return { success: true, message: `Searching for ${seasons.length === 1 ? `season ${seasons[0]}` : `${seasons.length} seasons`}.`, seasons };
   }
 
   async remove(mediaId: string, deleteFiles = false): Promise<{ success: boolean; message: string }> {

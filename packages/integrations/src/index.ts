@@ -9,3 +9,4 @@ export { QBittorrentAdapter, type TorrentInfo } from './adapters/QBittorrentAdap
 export { NZBGetAdapter } from './adapters/NZBGetAdapter.js';
 export { artProxyUrl, ART_HOST } from './art-proxy.js';
 export { setMinimumSeeders, type MinimumSeedersResult } from './indexer-seeders.js';
+export type { SeasonMode } from './request-identity.js';

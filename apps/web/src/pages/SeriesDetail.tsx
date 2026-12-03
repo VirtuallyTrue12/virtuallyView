@@ -32,6 +32,8 @@ export default function SeriesDetail() {
   const [episodesLoading, setEpisodesLoading] = useState(true);
   const [episodesError, setEpisodesError] = useState<string | null>(null);
   const [season, setSeason] = useState<number | null>(null);
+  const [plan, setPlan] = useState<NonNullable<Awaited<ReturnType<typeof api.serieEpisodes>>['seasons']>>([]);
+  const [fetchingAll, setFetchingAll] = useState(false);
   const [cast, setCast] = useState<PersonInfo[]>([]);
   const [castLoading, setCastLoading] = useState(false);
   const [dialog, setDialog] = useState<null | 'checks' | 'remove'>(null);
@@ -64,7 +66,7 @@ export default function SeriesDetail() {
     api.series().then(items => { if (!cancelled) setLibrary(items); }).catch(() => {});
     api.mediaDescription(id).then(desc => { if (!cancelled) setDescription(desc); }).catch(() => {});
     api.serieEpisodes(id)
-      .then(res => { if (!cancelled) setEpisodes(res.episodes); })
+      .then(res => { if (!cancelled) { setEpisodes(res.episodes); setPlan(res.seasons ?? []); } })
       .catch(err => { if (!cancelled) setEpisodesError((err as Error).message); })
       .finally(() => { if (!cancelled) setEpisodesLoading(false); });
     return () => { cancelled = true; };
@@ -74,7 +76,7 @@ export default function SeriesDetail() {
   const anyArriving = episodes.some(e => !e.hasFile && isArriving(e.download));
   useEffect(() => {
     if (!id || !anyArriving) return;
-    const timer = window.setInterval(() => { api.serieEpisodes(id).then(res => setEpisodes(res.episodes)).catch(() => {}); }, 10_000);
+    const timer = window.setInterval(() => { api.serieEpisodes(id).then(res => { setEpisodes(res.episodes); setPlan(res.seasons ?? []); }).catch(() => {}); }, 10_000);
     return () => window.clearInterval(timer);
   }, [id, anyArriving]);
 
@@ -257,6 +259,25 @@ export default function SeriesDetail() {
               >{n === 0 ? 'Specials' : `Season ${n}`}</button>
             ))}
           </div>
+          {plan.some(p => p.state === 'later') && (() => {
+            const later = plan.filter(p => p.state === 'later').map(p => p.number);
+            return (
+              <div className="season-plan">
+                <p>
+                  Season {later[0]} comes when you reach the end of season {later[0]! - 1}.
+                  {later.length > 1 ? ' The seasons after it follow the same way.' : ''}
+                </p>
+                <button
+                  className="btn btn-secondary btn-sm" type="button" disabled={fetchingAll}
+                  onClick={() => {
+                    setFetchingAll(true);
+                    api.getWholeShow(series.id).then(r => setNotice({ tone: 'ok', text: r.message })).catch(err => setNotice({ tone: 'err', text: (err as Error).message }))
+                      .finally(() => { setFetchingAll(false); api.serieEpisodes(series.id).then(res => { setEpisodes(res.episodes); setPlan(res.seasons ?? []); }).catch(() => {}); });
+                  }}
+                >{fetchingAll ? 'Asking…' : 'Get the whole show now'}</button>
+              </div>
+            );
+          })()}
           <DownloadSeason seriesId={series.id} seriesTitle={series.title} seasonLabel={season === 0 ? 'Specials' : `Season ${season}`} episodes={seasonEpisodes} />
           {seasonEpisodes.some(e => !e.hasFile) && (
             <div className="episode-search">

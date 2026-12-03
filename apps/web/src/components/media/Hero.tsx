@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FocusEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { StatusPill } from './StatusPill';
-import { api, type HeroCandidate } from '../../lib/api';
+import { api, type HeroCandidate, type SeasonMode } from '../../lib/api';
 import PlyrPlayer from './PlyrPlayer';
 import { useRequester } from '../../lib/useRequester';
 import { QualitySelect } from '../requests/QualitySelect';
+import { SeasonModeSelect } from '../requests/SeasonModeSelect';
 import { SvgIcon } from '../ui/SvgIcon';
 
 const ROTATE_MS = 5000;
@@ -27,6 +28,7 @@ export function Hero({ items }: { items: HeroCandidate[] }) {
   const [youtubeId, setYoutubeId] = useState<string | null>(null);
   const [showTrailer, setShowTrailer] = useState(false);
   const [quality, setQuality] = useState('');
+  const [seasonMode, setSeasonMode] = useState<SeasonMode | ''>('');
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -61,7 +63,7 @@ export function Hero({ items }: { items: HeroCandidate[] }) {
     toastTimer.current = setTimeout(() => setToast(null), 2600);
   };
 
-  const requester = useRequester(outcome => { showToast(outcome.message); setQuality(''); });
+  const requester = useRequester(outcome => { showToast(outcome.message); setQuality(''); setSeasonMode(''); });
 
   // Play the local file (muted), from a random one-minute window so the hero
   // previews the movie without spoiling its opening scenes. Runs from a user
@@ -242,7 +244,8 @@ export function Hero({ items }: { items: HeroCandidate[] }) {
       title: item.title,
       ...(item.year ? { year: item.year } : {}),
       mediaType: item.type === 'series' ? 'series' : item.type === 'artist' ? 'artist' : 'movie',
-      ...(quality ? { qualityProfile: quality } : {})
+      ...(quality ? { qualityProfile: quality } : {}),
+      ...(item.type === 'series' && seasonMode ? { seasonMode } : {})
     });
   };
 
@@ -363,6 +366,7 @@ export function Hero({ items }: { items: HeroCandidate[] }) {
           ) : (
             <>
               <QualitySelect mediaType={item.type === 'series' ? 'series' : item.type === 'artist' ? 'artist' : 'movie'} value={quality} onChange={setQuality} compact />
+              {item.type === 'series' && <SeasonModeSelect value={seasonMode} onChange={setSeasonMode} compact />}
               <button className="btn btn-primary" type="button" onClick={requestMovie} disabled={requester.busy}>
                 {requester.busy ? 'Requesting…' : 'Request'}
               </button>

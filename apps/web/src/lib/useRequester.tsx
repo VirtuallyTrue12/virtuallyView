@@ -1,10 +1,10 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import type { MediaKind } from './api';
+import type { MediaKind, SeasonMode } from './api';
 import { CandidatePicker } from '../components/requests/CandidatePicker';
 import { ReleaseNotice } from '../components/requests/ReleaseNotice';
 import { submitRequest, type RequestCandidate, type RequestOutcome } from './request-selection';
 
-interface Base { title: string; year?: number; mediaType: MediaKind; poster?: string; qualityProfile?: string }
+interface Base { title: string; year?: number; mediaType: MediaKind; poster?: string; qualityProfile?: string; seasonMode?: SeasonMode }
 interface Pending { base: Base; candidates: RequestCandidate[]; message?: string }
 
 /**
@@ -39,10 +39,10 @@ export function useRequester(onDone: (outcome: RequestOutcome, base: Base) => vo
     setPending({ base, candidates, ...(message ? { message } : {}) });
   }, []);
 
-  const pick = async (candidate: RequestCandidate, qualityProfile?: string) => {
+  const pick = async (candidate: RequestCandidate, qualityProfile?: string, seasonMode?: SeasonMode | '') => {
     if (!pending) return;
     setBusy(true);
-    const base = { title: candidate.title, year: candidate.year, mediaType: candidate.type, selectedProviderId: candidate.providerId, ...(candidate.poster ? { poster: candidate.poster } : {}), ...(qualityProfile ? { qualityProfile } : {}) };
+    const base = { title: candidate.title, year: candidate.year, mediaType: candidate.type, selectedProviderId: candidate.providerId, ...(candidate.poster ? { poster: candidate.poster } : {}), ...(qualityProfile ? { qualityProfile } : {}), ...(seasonMode ? { seasonMode } : {}) };
     const outcome = await submitRequest(base);
     setBusy(false);
     if (outcome.kind === 'ambiguous') {
@@ -66,7 +66,7 @@ export function useRequester(onDone: (outcome: RequestOutcome, base: Base) => vo
       candidates={pending.candidates}
       busy={busy}
       initialQuality={pending.base.qualityProfile ?? ''}
-      onPick={(c, quality) => void pick(c, quality)}
+      onPick={(c, quality, seasonMode) => void pick(c, quality, seasonMode)}
       onClose={() => setPending(null)}
     />
   ) : null;

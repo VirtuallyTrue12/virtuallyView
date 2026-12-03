@@ -11,6 +11,7 @@ export const EVENTS = [
   { key: 'request.failed', label: 'A request failed' },
   { key: 'watchlist.released', label: 'A title on your My list came out and was requested' },
   { key: 'library.new-episode', label: 'A new episode of a show you watch' },
+  { key: 'library.next-season', label: 'The next season of a show you are watching is on its way' },
   { key: 'library.new-release', label: 'A new album by an artist you follow' },
   { key: 'library.release-radar', label: 'New releases from artists you play (once a week)' },
   { key: 'user.signup', label: 'Someone created an account' },

@@ -1,4 +1,4 @@
-import type { MediaKind, RequestItem } from './api';
+import type { MediaKind, RequestItem, SeasonMode } from './api';
 
 export interface RequestCandidate {
   provider: 'tmdb' | 'tvdb' | 'musicbrainz';
@@ -9,6 +9,7 @@ export interface RequestCandidate {
   overview?: string;
   poster?: string;
   popularity?: number;
+  seasonCount?: number;
 }
 
 export interface SelectionResult {
@@ -39,7 +40,7 @@ export type RequestOutcome =
 
 /** Create a request and classify the answer; the 409 candidate list is kept. */
 export async function submitRequest(body: {
-  title: string; year?: number; mediaType: MediaKind; selectedProviderId?: string; qualityProfile?: string; poster?: string;
+  title: string; year?: number; mediaType: MediaKind; selectedProviderId?: string; qualityProfile?: string; poster?: string; seasonMode?: SeasonMode;
   /** For a film with no home release yet: wait for a proper copy, or take a camera copy now. */
   releaseChoice?: 'wait' | 'now';
 }): Promise<RequestOutcome> {
@@ -52,6 +53,7 @@ export async function submitRequest(body: {
         ...(body.year ? { year: body.year } : {}),
         ...(body.selectedProviderId ? { selectedProviderId: body.selectedProviderId } : {}),
         ...(quality ? { qualityProfile: quality } : {}),
+        ...(body.seasonMode ? { seasonMode: body.seasonMode } : {}),
         ...(body.releaseChoice ? { releaseChoice: body.releaseChoice } : {}),
         ...(body.poster ? { poster: body.poster } : {})
       })

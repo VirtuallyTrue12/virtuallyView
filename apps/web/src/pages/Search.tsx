@@ -4,7 +4,8 @@ import { MediaCard } from '../components/media/MediaCard';
 import { MediaRail } from '../components/media/MediaRail';
 import { PageHeader, Seg, SubNav } from '../components/ui/Page';
 import { QualitySelect } from '../components/requests/QualitySelect';
-import { api, type Dashboard, type MediaItem, type SearchCandidate, type SearchSourceName, type SearchSources } from '../lib/api';
+import { SeasonModeSelect } from '../components/requests/SeasonModeSelect';
+import { api, type Dashboard, type MediaItem, type SearchCandidate, type SeasonMode, type SearchSourceName, type SearchSources } from '../lib/api';
 import { addRecentSearch, clearRecentSearches, getRecentSearches, removeRecentSearch } from '../lib/recent-searches';
 import { useRequester } from '../lib/useRequester';
 import { useRadio } from '../components/radio/RadioProvider';
@@ -108,6 +109,7 @@ export default function Search() {
   // Only browsers with speech recognition get the mic, and their search box leaves room for it.
   const [voiceOn] = useState(() => getSpeechRecognition() !== null);
   const onlyArtists = (answers.request?.artists.length ?? 0) > 0 && !answers.request?.movies.length && !answers.request?.series.length;
+  const [seasonMode, setSeasonMode] = useState<SeasonMode | ''>('');
   const qualityKind = onlyArtists ? 'artist' : 'movie';
 
   const requester = useRequester((outcome, base) => {
@@ -183,7 +185,7 @@ export default function Search() {
     lastKey.current = key;
     setNotice(null);
     const q = quality[c.type as 'movie' | 'series' | 'artist'];
-    void requester.submit({ title: c.title, ...(c.year ? { year: c.year } : {}), mediaType: c.type, selectedProviderId: c.providerId, ...(c.poster ? { poster: c.poster } : {}), ...(q ? { qualityProfile: q } : {}) });
+    void requester.submit({ title: c.title, ...(c.year ? { year: c.year } : {}), mediaType: c.type, selectedProviderId: c.providerId, ...(c.poster ? { poster: c.poster } : {}), ...(q ? { qualityProfile: q } : {}), ...(c.type === 'series' && seasonMode ? { seasonMode } : {}) });
   };
 
   const requestArtist = (name: string) => {
@@ -260,6 +262,7 @@ export default function Search() {
       {active && (
         <div className="search-filters">
           <Seg<Filter> label="Result type" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, ...SECTIONS.filter(s => count[s.key] > 0).map(s => ({ value: s.key as Filter, label: s.label, count: count[s.key] }))]} />
+          {filter === 'request' && (answers.request?.series.length ?? 0) > 0 && <SeasonModeSelect value={seasonMode} onChange={setSeasonMode} compact />}
           {filter === 'request' && <QualitySelect mediaType={qualityKind} value={quality[qualityKind] ?? ''} onChange={v => setQuality(q => ({ ...q, [qualityKind]: v }))} compact />}
         </div>
       )}

@@ -5,7 +5,8 @@ import { currentActor } from './user-context.js';
 import { cinemaNotice, isStillInCinemas, type ReleaseDates } from './release-check.js';
 import { retryTitle } from './retry.js';
 import { checkWatchlist } from './watchlist.js';
-import type { ProwlarrAdapter } from '@virtuallyview/integrations';
+import { checkNextSeasons } from './next-season.js';
+import type { ProwlarrAdapter, SeasonMode } from '@virtuallyview/integrations';
 import type { RadarrAdapter, SonarrAdapter, LidarrAdapter } from '@virtuallyview/integrations';
 type RequestCandidate = Awaited<ReturnType<RadarrAdapter['lookupCandidates']>>[number];
 import { getAdapter } from './registry.js';
@@ -45,6 +46,10 @@ export interface RequestItem {
   /** Metadata identity retained in memory across retries; providerId above is the local library ID. */
   selectedProviderId?: string;
   metadataProvider?: RequestCandidate['provider'];
+  /** Shows: whether every season was fetched at once or one season at a time. */
+  seasonMode?: SeasonMode;
+  /** A request for more of a show that is already in the library: one season, or every missing one. */
+  season?: number | 'all';
   /** Added without a search; a proper release is downloaded when one appears. */
   waitForRelease?: boolean;
   /** When the media service was last asked to look for it, and how many times. */
@@ -279,6 +284,8 @@ export interface CreateRequestInput {
   qualityProfile?: string;
   /** For a film with no home release yet: 'wait' for a proper copy, or 'now' to take a camera copy. */
   releaseChoice?: 'wait' | 'now';
+  /** Shows: 'whole' or 'season-by-season'. Left out, a show with 3 or more seasons goes season by season. */
+  seasonMode?: SeasonMode;
 }
 
 export interface CreateRequestResult {
@@ -510,7 +517,8 @@ export async function createRequest(input: CreateRequestInput): Promise<CreateRe
     // with a conflict; the existing entry is then searched instead, which is
     // what requesting an already-monitored title really means.
     const addResult = await adapter.add({ title: candidate.title, year: candidate.year, type: mediaType,
-      selectedProviderId: candidate.providerId, qualityProfile: request.qualityProfile, qualityStrict: chosenQuality !== '', ...(waitForRelease ? { wait: true } : {}) });
+      selectedProviderId: candidate.providerId, qualityProfile: request.qualityProfile, qualityStrict: chosenQuality !== '',
+      ...(input.seasonMode === 'whole' || input.seasonMode === 'season-by-season' ? { seasonMode: input.seasonMode } : {}), ...(waitForRelease ? { wait: true } : {}) });
     // Cancellation during an in-flight call must not be overwritten.
     if (getRequest(request.id)?.status === 'cancelled') return { ok: false, request: getRequest(request.id), message: 'Request was cancelled.' };
     if (!addResult.success) {
@@ -539,7 +547,8 @@ export async function createRequest(input: CreateRequestInput): Promise<CreateRe
       status: 'searching', progress: 5, providerId: inLibrary?.id ?? providerIdFrom(addResult),
       ...(waitForRelease ? { message: 'Waiting for a proper release. It will be downloaded automatically once one appears.' } : {}),
       ...(addResult.qualityProfile ? { qualityProfile: addResult.qualityProfile } : {}),
-      ...(addResult.rootFolder ? { rootFolder: addResult.rootFolder } : {})
+      ...(addResult.rootFolder ? { rootFolder: addResult.rootFolder } : {}),
+      ...(mediaType === 'series' && addResult.seasonMode ? { seasonMode: addResult.seasonMode } : {})
     });
     return { ok: true, request: getRequest(request.id) };
   } catch (error) {
@@ -555,6 +564,7 @@ export async function approveRequest(id: string): Promise<RequestItem | null> {
   if (!target) return null;
   if (target.status !== 'pending' && target.status !== 'failed') return target;
   logEvent(id, 'Retry approved from the requests page');
+  if (target.season !== undefined) return approveSeason(target);
   try {
     const adapter = adapterFor(target.mediaType);
     const selection = await adapter.resolveCandidate({
@@ -575,7 +585,7 @@ export async function approveRequest(id: string): Promise<RequestItem | null> {
     const addResult = inLibrary ? await adapter.refreshMetadata(inLibrary.id) : await adapter.add({
       title: candidate.title, year: candidate.year, type: target.mediaType,
       selectedProviderId: candidate.providerId, qualityProfile: target.qualityProfile,
-      ...(target.waitForRelease ? { wait: true } : {})
+      ...(target.seasonMode ? { seasonMode: target.seasonMode } : {}), ...(target.waitForRelease ? { wait: true } : {})
     });
     if (getRequest(id)?.status === 'cancelled') return getRequest(id)!;
     if (!addResult.success) throw new Error(addResult.message);
@@ -585,6 +595,35 @@ export async function approveRequest(id: string): Promise<RequestItem | null> {
     if (getRequest(id)?.status !== 'cancelled') patch(id, { status: 'failed', message: friendlyServiceError(error, target.service) });
   }
   return getRequest(id) ?? null;
+}
+
+/** More of a show already in the library (the next season, or every missing one), waiting for an administrator. */
+export function addSeasonRequest(input: { seriesId: string; title: string; poster?: string; year?: number; season: number | 'all'; userId: string; username: string }): RequestItem {
+  const open = requests.find(r => r.providerId === input.seriesId && r.season === input.season && ['pending', 'searching', 'downloading', 'importing'].includes(r.status));
+  if (open) return open;
+  const request: RequestItem = {
+    id: `request-${seq++}`, title: input.title, year: input.year, poster: input.poster, status: 'pending', service: 'sonarr', mediaType: 'series',
+    providerId: input.seriesId, season: input.season, seasonMode: 'season-by-season', requester: input.username, requesterId: input.userId,
+    message: 'Waiting for an administrator to approve this request.', createdAt: now(), updatedAt: now()
+  };
+  requests = [request, ...requests];
+  persist();
+  logEvent(request.id, input.season === 'all' ? 'Asked for every season' : `Asked for season ${input.season}`);
+  notify({ type: 'request.pending', role: 'admin', title: `${input.username} requested ${input.season === 'all' ? 'the whole of' : `season ${input.season} of`} ${input.title}`, body: 'Waiting for your approval.', link: '/requests' });
+  return request;
+}
+
+async function approveSeason(target: RequestItem): Promise<RequestItem | null> {
+  try {
+    if (!target.providerId) throw new Error('The show is no longer in the library.');
+    const result = await getAdapter<SonarrAdapter>('sonarr').monitorSeasons(target.providerId, target.season === 'all' ? 'all' : [target.season!]);
+    if (!result.success) throw new Error(result.message);
+    patch(target.id, { status: 'searching', progress: 5, message: undefined });
+    if (target.requesterId && target.requesterId !== currentActor().userId) notify({ type: 'request.approved', userId: target.requesterId, title: `${target.title} was approved`, body: 'It is being searched for now.', link: '/requests' });
+  } catch (error) {
+    patch(target.id, { status: 'failed', message: friendlyServiceError(error, target.service) });
+  }
+  return getRequest(target.id) ?? null;
 }
 
 /**
@@ -661,7 +700,8 @@ async function syncDownload(req: RequestItem, completedMovieId?: string) {
  */
 export async function syncRequestsWithServices(): Promise<void> {
   // Requests carrying a note (partly available, or an old queue message) are looked at again until it clears.
-  const active = requests.filter(r => ['pending', 'searching', 'downloading', 'importing'].includes(r.status) || (r.status === 'available' && !!r.message));
+  // A season waiting for approval must not be read as "available" just because earlier seasons are in the library.
+  const active = requests.filter(r => !(r.season !== undefined && r.status === 'pending') && ['pending', 'searching', 'downloading', 'importing'].includes(r.status) || (r.status === 'available' && !!r.message));
   if (!active.length) return;
 
   const byType = new Map<MediaKind, RequestItem[]>();
@@ -821,6 +861,7 @@ export function startRequestSync(intervalMs = 15000): NodeJS.Timeout {
   return setInterval(() => {
     void syncRequestsWithServices().catch(() => undefined);
     void checkWatchlist().catch(() => undefined);
+    void checkNextSeasons().catch(() => undefined);
     if (reviewing) return;
     reviewing = true;
     void reviewStuckSearches().catch(() => undefined).finally(() => { reviewing = false; });

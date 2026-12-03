@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { RequestCandidate } from '../../lib/request-selection';
 import { QualitySelect } from './QualitySelect';
+import { SeasonModeSelect } from './SeasonModeSelect';
+import type { SeasonMode } from '../../lib/api';
 import { SvgIcon } from '../ui/SvgIcon';
 import { useEscape } from '../../lib/useEscape';
 
@@ -12,10 +14,11 @@ export function CandidatePicker({ title, message, candidates, busy, initialQuali
   candidates: RequestCandidate[];
   busy: boolean;
   initialQuality?: string;
-  onPick: (candidate: RequestCandidate, qualityProfile: string) => void;
+  onPick: (candidate: RequestCandidate, qualityProfile: string, seasonMode: SeasonMode | '') => void;
   onClose: () => void;
 }) {
   const [quality, setQuality] = useState(initialQuality);
+  const [seasonMode, setSeasonMode] = useState<SeasonMode | ''>('');
   useEscape(onClose);
 
   return (
@@ -43,7 +46,7 @@ export function CandidatePicker({ title, message, candidates, busy, initialQuali
                 <span className="picker-meta">{KIND[c.type] ?? c.type} · {c.provider.toUpperCase()} #{c.providerId.slice(0, 8)}</span>
                 {c.overview && <p className="picker-overview">{c.overview}</p>}
               </div>
-              <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => onPick(c, quality)}>
+              <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => onPick(c, quality, seasonMode)}>
                 {busy ? '…' : 'Request'}
               </button>
             </div>
@@ -53,6 +56,7 @@ export function CandidatePicker({ title, message, candidates, busy, initialQuali
           <div className="picker-foot">
             <span className="picker-hint">Quality is used for the title you pick.</span>
             <QualitySelect mediaType={candidates[0].type as 'movie' | 'series' | 'artist'} value={quality} onChange={setQuality} />
+            {candidates[0].type === 'series' && <SeasonModeSelect value={seasonMode} onChange={setSeasonMode} />}
           </div>
         )}
       </div>

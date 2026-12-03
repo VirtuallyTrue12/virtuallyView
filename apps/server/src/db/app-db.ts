@@ -301,6 +301,14 @@ function open(): DatabaseSync {
     CREATE INDEX IF NOT EXISTS watch_finished_user_time ON watch_finished (user_id, finished_at);
     CREATE INDEX IF NOT EXISTS video_history_user_time ON video_history (user_id, at);
 
+    -- Seasons of a show that were fetched because someone reached the end of the one before (once per season).
+    CREATE TABLE IF NOT EXISTS next_season_done (
+      series_id TEXT NOT NULL,
+      season INTEGER NOT NULL,
+      at TEXT NOT NULL,
+      PRIMARY KEY (series_id, season)
+    );
+
     -- MusicBrainz credits per release, so each album is asked for once.
     CREATE TABLE IF NOT EXISTS musicbrainz_credits (
       release_id TEXT PRIMARY KEY,

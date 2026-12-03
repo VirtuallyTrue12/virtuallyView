@@ -2590,6 +2590,50 @@ describe('details pages and theme preview', () => {
     expect(await page.getByRole('button', { name: /Resume S2 E5/ }).count()).toBe(1);
   });
 
+  it('the series page says when a season comes and offers the whole show now', async () => {
+    await baseRoutes();
+    const ep = (season: number, n: number, hasFile: boolean) => ({ id: `e${season}${n}`, seriesId: 'sonarr-4', seasonNumber: season, episodeNumber: n, title: `Part ${n}`, hasFile, runtime: 40 });
+    await page.route('**/api/series', r => r.fulfill(json([])));
+    await page.route('**/api/series/sonarr-4', r => r.fulfill(json({ id: 'sonarr-4', title: 'Slow Show', type: 'series', status: 'available', artwork: {}, seasons: [] })));
+    await page.route('**/api/series/sonarr-4/cast', r => r.fulfill(json({ cast: [] })));
+    await page.route('**/api/series/sonarr-4/episodes', r => r.fulfill(json({
+      seasons: [{ number: 1, state: 'ready' }, { number: 2, state: 'later' }, { number: 3, state: 'later' }],
+      episodes: [ep(1, 1, true), ep(1, 2, true), ep(2, 1, false), ep(2, 2, false), ep(3, 1, false)]
+    })));
+    let asked = 0;
+    await page.route('**/api/series/sonarr-4/get-all', r => { asked++; return r.fulfill(json({ ok: true, message: 'Searching for 2 seasons.' })); });
+    await page.goto(base + '/series/sonarr-4');
+    await page.getByText('Season 2 comes when you reach the end of season 1.').waitFor();
+    await page.getByText('The seasons after it follow the same way.').waitFor();
+    await page.getByRole('button', { name: 'Get the whole show now' }).click();
+    await page.getByText('Searching for 2 seasons.').waitFor();
+    expect(asked).toBe(1);
+  });
+
+  it('the request for a long show offers whole show or season by season, defaulting by length', async () => {
+    await baseRoutes();
+    await page.route('**/api/quality-profiles**', r => r.fulfill(json({ profiles: [{ id: 1, name: 'Any' }, { id: 3, name: 'Standard' }], defaultName: 'Standard' })));
+    await page.route('**/api/discover/series/82', r => r.fulfill(json({ id: 'series:82', kind: 'series', title: 'Severance', year: 2022, overview: 'Work.', genres: [], seasons: 3, providerId: '82', hidden: false })));
+    const posted: Array<Record<string, unknown>> = [];
+    await page.route('**/api/requests', r => {
+      const body = r.request().postDataJSON();
+      posted.push(body);
+      return r.fulfill(json({ ok: true, message: `Requested "${body.title}".`, request: { id: 'request-1', title: body.title, status: 'searching' } }));
+    });
+    await page.goto(base + '/discover/series/82');
+    const choice = page.getByLabel('Download the whole show or season by season');
+    await choice.waitFor();
+    expect(await choice.locator('option').allTextContents()).toEqual(['Default (season by season)', 'Whole show', 'Season by season']);
+    await page.getByRole('button', { name: /Request/ }).click();
+    await page.getByText('Requested "Severance".').waitFor();
+    expect(posted[0]).not.toHaveProperty('seasonMode');
+    await page.goto(base + '/discover/series/82');
+    await choice.selectOption('whole');
+    await page.getByRole('button', { name: /Request/ }).click();
+    await expect.poll(() => posted.length).toBe(2);
+    expect(posted[1]).toMatchObject({ seasonMode: 'whole' });
+  });
+
   const themes = [
     { id: 'default', name: 'Default', description: 'd', author: 'a', version: '1', active: true, mode: 'dark', custom: false, cssVars: { '--color-background': '#101010' } },
     { id: 'synthwave-light', name: 'Synthwave Light', description: 'd', author: 'a', version: '1', active: false, mode: 'light', custom: false, cssVars: { '--color-background': '#f3edff' } }

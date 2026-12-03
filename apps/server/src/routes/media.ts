@@ -10,7 +10,9 @@ import type { FastifyInstance } from 'fastify';
 import type { Media } from '@virtuallyview/types';
 import type { RadarrAdapter, SonarrAdapter } from '@virtuallyview/integrations';
 import { getAdapter } from '../services/registry.js';
-import { getRequests } from '../services/requests.js';
+import { addSeasonRequest, getRequests } from '../services/requests.js';
+import { seasonPlan } from '../services/next-season.js';
+import { getServerSettings } from '../services/server-settings.js';
 import { getWatchProgress, progressForLibrary } from '../services/progress.js';
 import { flagsForLibrary, getFlags, getThumb } from '../services/user-flags.js';
 import { ensureCast, freshCast, getCastCache, setCastCache, type CastMember } from '../services/cast.js';
@@ -348,6 +350,7 @@ export default async function mediaRoutes(server: FastifyInstance) {
       const arriving = await queueByItem('sonarr', sonarr as never);
       return {
         seriesId: id,
+        seasons: seasonPlan(episodes),
         episodes: episodes.map(e => ({
           ...e,
           streamUrl: e.hasFile ? `/api/stream/episode/${encodeURIComponent(e.id)}` : undefined,
@@ -362,6 +365,26 @@ export default async function mediaRoutes(server: FastifyInstance) {
         error: 'sonarr_offline',
         message: error instanceof Error ? error.message : 'Sonarr is not available.'
       });
+    }
+  });
+
+  // "Get the whole show now": every season that still has aired episodes missing. Someone who needs approval asks for it instead.
+  server.post('/api/series/:id/get-all', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (!/^sonarr-\d+$/.test(id)) return reply.code(400).send({ error: 'bad_request', message: 'Invalid series id.' });
+    const actor = currentActor();
+    try {
+      const parent = (await seriesAdapter.getItem(id)) as LibraryItem | null;
+      if (!parent) return reply.code(404).send({ error: 'not_found', message: 'That show is not in the library.' });
+      if (!ratingAllowed(parent.certification)) return reply.code(403).send({ error: 'age_restricted', message: 'This title is above the age limit set for your account.' });
+      if (actor.role === 'user' && getServerSettings().requests.approval === 'users') {
+        addSeasonRequest({ seriesId: id, title: parent.title, year: parent.year, poster: parent.artwork?.poster || undefined, season: 'all', userId: actor.userId, username: actor.username });
+        return { ok: true, message: 'Sent to an administrator for approval.' };
+      }
+      const result = await (seriesAdapter as unknown as SonarrAdapter).monitorSeasons(id, 'all');
+      return result.success ? { ok: true, message: result.message } : reply.code(502).send({ ok: false, message: result.message });
+    } catch (error) {
+      return reply.code(502).send({ ok: false, message: error instanceof Error ? error.message : 'Sonarr is not available.' });
     }
   });
 

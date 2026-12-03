@@ -41,7 +41,12 @@ export interface RequestCandidate {
   overview?: string;
   poster?: string;
   popularity?: number;
+  /** Shows only: how many real seasons (not specials) the show has. */
+  seasonCount?: number;
 }
+
+/** Shows: download every season at once, or season 1 first and the next one as it is watched. */
+export type SeasonMode = 'whole' | 'season-by-season';
 
 export interface RequestSelectionInput {
   title: string;
@@ -55,6 +60,8 @@ export interface RequestSelectionInput {
   wait?: boolean;
   /** A folder that already holds this title's files: use it as the title's path and fetch nothing. */
   existingPath?: string;
+  /** Shows only; left out, a show with 3 or more seasons goes season by season. */
+  seasonMode?: SeasonMode;
 }
 
 export interface RequestAddResult {
@@ -67,6 +74,8 @@ export interface RequestAddResult {
    *  request ledger shows what was actually used rather than a label. */
   qualityProfile?: string;
   rootFolder?: string;
+  /** What a show was really added with. */
+  seasonMode?: SeasonMode;
 }
 
 // Canonical Unicode composition and case folding only. Do not erase punctuation,
@@ -131,7 +140,8 @@ export async function lookupRequestCandidates(config: { url: string; apiKey: str
       ...(typeof row.year === 'number' && Number.isInteger(row.year) && row.year > 0 ? { year: row.year } : {}),
       ...(typeof row.overview === 'string' ? { overview: row.overview } : {}),
       ...(poster ? { poster } : {}),
-      ...(typeof popularity === 'number' && Number.isFinite(popularity) ? { popularity } : {})
+      ...(typeof popularity === 'number' && Number.isFinite(popularity) ? { popularity } : {}),
+      ...(service === 'sonarr' && Array.isArray(row.seasons) ? { seasonCount: (row.seasons as Array<{ seasonNumber?: number }>).filter(x => (x.seasonNumber ?? 0) > 0).length } : {})
     }];
   }).sort((a, b) => (b.popularity ?? -1) - (a.popularity ?? -1));
 }
