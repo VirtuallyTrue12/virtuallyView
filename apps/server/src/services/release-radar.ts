@@ -57,7 +57,8 @@ export function orderRadar(own: Release[], related: Release[], now: number): Rel
   return [...byNewest(own), ...byNewest(related)].filter(r => !seen.has(sameAlbum(r)) && seen.add(sameAlbum(r))).slice(0, MAX_ITEMS);
 }
 
-async function libraryReleases(now: number): Promise<Release[]> {
+/** null: the source could not be read, so the radar is rebuilt within the hour instead of kept for the week. */
+async function libraryReleases(now: number): Promise<Release[] | null> {
   const since = new Date(now - 180 * DAY).toISOString();
   const plays = new Map<string, number>();
   for (const p of all<{ artist: string }>(`SELECT artist FROM music_plays WHERE user_id = ? AND played_at >= ? AND artist <> ''`, currentUserId(), since)) {
@@ -71,11 +72,13 @@ async function libraryReleases(now: number): Promise<Release[]> {
       title: a.title, artist: a.artist, date: a.releaseDate, ...(a.cover ? { cover: a.cover } : {}), reason: `New from ${a.artist}`, href: `/albums/${a.id}`,
       own: true, loved: (plays.get(normalizeArtist(a.artist)) ?? 0) >= LOVED_PLAYS
     }));
-  } catch { return []; }
+  } catch { return null; }
 }
 
-async function relatedReleases(now: number): Promise<Release[]> {
-  const { top, exclude } = await artistInputs().catch(() => ({ top: [], exclude: new Set<string>() }));
+async function relatedReleases(now: number): Promise<Release[] | null> {
+  const inputs = await artistInputs().catch(() => null);
+  if (!inputs) return null;
+  const { top, exclude } = inputs;
   const picked = new Map<string, { id: number; name: string; like: string }>();
   // One related artist from each favourite in turn (closest first), until there are enough.
   const favourites = [...top].sort((a, b) => b.weight - a.weight);
@@ -86,11 +89,13 @@ async function relatedReleases(now: number): Promise<Release[]> {
     }
   }
   const [from, to] = radarWindow(now);
-  const lists = await Promise.all([...picked.values()].map(async a => (await artistReleases(a.id, a.name)).filter(r => r.date >= from && r.date <= to).map((r): Release => ({
+  const raw = await Promise.all([...picked.values()].map(async a => ({ a, releases: await artistReleases(a.id, a.name) })));
+  // Every artist has some releases: none at all from every one of them means both music sources were down.
+  if (raw.length && raw.every(x => !x.releases.length)) return null;
+  return raw.flatMap(({ a, releases }) => releases.filter(r => r.date >= from && r.date <= to).map((r): Release => ({
     title: r.title, artist: a.name, date: r.date, ...(r.cover ? { cover: r.cover } : {}), reason: `Like ${a.like}`,
     href: `/discover/artist/${a.id}?release=${encodeURIComponent(r.title)}`, own: false
-  }))));
-  return lists.flat();
+  })));
 }
 
 interface Stored { user_id: string; week: string; items: string }
@@ -103,15 +108,20 @@ export function releaseRadar(now = new Date()): Promise<Release[]> {
   const userId = currentUserId();
   const week = dueWeek(userId, now);
   const stored = get<Stored>('SELECT * FROM release_radar WHERE user_id = ?', userId);
-  if (stored?.week === week) return Promise.resolve(JSON.parse(stored.items) as Release[]);
+  // A radar built while a source was down is kept only for the hour, then built again.
+  const retry = `${week}~retry~${Math.floor(now.getTime() / 3_600_000)}`;
+  if (stored?.week === week || stored?.week === retry) return Promise.resolve(JSON.parse(stored.items) as Release[]);
   const running = inFlight.get(userId);
   if (running) return running;
   const build = (async () => {
     const [own, related] = await Promise.all([libraryReleases(now.getTime()), relatedReleases(now.getTime())]);
-    const items = orderRadar(own, related, now.getTime());
-    run('INSERT INTO release_radar (user_id, week, items) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET week = excluded.week, items = excluded.items', userId, week, JSON.stringify(items));
+    const items = orderRadar(own ?? [], related ?? [], now.getTime());
+    const complete = own !== null && related !== null;
+    run('INSERT INTO release_radar (user_id, week, items) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET week = excluded.week, items = excluded.items', userId, complete ? week : retry, JSON.stringify(items));
     const loved = items.filter(r => r.loved);
-    if (loved.length) {
+    // Once a week: not again when a retry of this week's radar finds what an earlier build already announced.
+    const announced = stored?.week.startsWith(week) && (JSON.parse(stored.items) as Release[]).some(r => r.loved);
+    if (loved.length && !announced) {
       notify({
         type: 'library.release-radar', userId, link: '/music', title: `${loved.length} new ${loved.length === 1 ? 'release' : 'releases'} from artists you play`,
         body: loved.slice(0, 3).map(r => `${r.artist}: ${r.title}`).join('\n')
