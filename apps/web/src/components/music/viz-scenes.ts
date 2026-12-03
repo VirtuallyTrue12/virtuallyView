@@ -1,5 +1,5 @@
 import type { GlScene } from './viz-gl';
-import { auroraGl, colorsGl, fireGl, galaxyGl, juliaGl, kaleidoGl, mandelbrotGl, mistGl, plasmaGl, sierpinskiGl, tunnelGl } from './viz-gl-scenes';
+import { auroraGl, chromeGl, colorsGl, fireGl, galaxyGl, glassGl, hyperspaceGl, juliaGl, kaleidoGl, lavaGl, mandelbrotGl, mistGl, nebulaGl, plasmaGl, sierpinskiGl, tunnelGl } from './viz-gl-scenes';
 
 /**
  * The visualizer scenes. Each draws one frame from what the player's analyser hears (see Visualizer.tsx for the
@@ -1044,14 +1044,233 @@ const lissajous: Scene = {
 };
 
 
+// ---------- Neon scenes: vivid, with an instant kick on every beat ----------
+
+/** A flash that jumps to 1 on a beat and dies away over a few frames. */
+const kick = (f: Frame, prev: number) => (f.beat ? 1 : prev * Math.pow(0.88, f.step));
+
+type MirrorState = { lv: Float32Array; peak: Float32Array; flash: number };
+const mirror: Scene = {
+  id: 'mirror', name: 'Mirror floor', glow: 0.9,
+  setup: () => ({ lv: new Float32Array(96), peak: new Float32Array(96), flash: 0 }),
+  draw: (f, s: MirrorState) => {
+    const { ctx, w, h, hue, t } = f;
+    const n = f.variant === 'strip' ? 96 : small(f) ? 24 : 72;
+    s.flash = kick(f, s.flash);
+    const hz = h * (f.variant === 'strip' ? 0.78 : 0.64);
+    const sky = ctx.createLinearGradient(0, 0, 0, hz);
+    sky.addColorStop(0, '#04020c'); sky.addColorStop(1, `hsl(${(hue + 280) % 360},70%,${12 + s.flash * 14}%)`);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, hz);
+    ctx.fillStyle = '#020108'; ctx.fillRect(0, hz, w, h - hz);
+    const bw = w / n, buckets = 12;
+    const up: Path2D[] = Array.from({ length: buckets }, () => new Path2D()), down: Path2D[] = Array.from({ length: buckets }, () => new Path2D());
+    const caps = new Path2D();
+    for (let i = 0; i < n; i++) {
+      // Up at once, down quickly: the bars slam to each hit.
+      const idle = 0.05 + 0.04 * Math.sin(t * 0.05 + i * 0.35);
+      s.lv[i] = Math.max(f.band(i, n), idle, s.lv[i]! - 0.05 * f.step);
+      const bh = Math.max(2, s.lv[i]! * hz * 0.92);
+      s.peak[i] = bh >= s.peak[i]! ? bh : Math.max(0, s.peak[i]! - 1.6 * f.step);
+      const k = Math.floor((i / n) * buckets);
+      up[k]!.rect(i * bw + 1, hz - bh, bw - 2, bh);
+      down[k]!.rect(i * bw + 1, hz + 3, bw - 2, Math.min(h - hz, bh * 0.75));
+      caps.rect(i * bw + 1, hz - s.peak[i]! - 4, bw - 2, 2);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < buckets; k++) {
+      ctx.fillStyle = `hsl(${(hue + (k / buckets) * 300) % 360},100%,${58 + s.flash * 12}%)`;
+      ctx.fill(up[k]!);
+      ctx.globalAlpha = 0.3; ctx.fill(down[k]!); ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill(caps);
+    ctx.globalCompositeOperation = 'source-over';
+    // The floor is glass: the mirrored bars fade into it, and a beat lights up the horizon.
+    const floor = ctx.createLinearGradient(0, hz, 0, h);
+    floor.addColorStop(0, 'rgba(2,1,8,0.05)'); floor.addColorStop(1, 'rgba(2,1,8,0.96)');
+    ctx.fillStyle = floor; ctx.fillRect(0, hz, w, h - hz);
+    const line = ctx.createLinearGradient(0, 0, w, 0);
+    for (let k = 0; k <= 4; k++) line.addColorStop(k / 4, `hsl(${(hue + k * 75) % 360},100%,65%)`);
+    ctx.fillStyle = line; ctx.globalAlpha = 0.6 + s.flash * 0.4; ctx.fillRect(0, hz - 1, w, 2 + s.flash * 4); ctx.globalAlpha = 1;
+  }
+};
+
+type Building = { x: number; w: number; h: number; cols: number; rows: number; win: number[]; band: number; off: number };
+type SkylineState = { blds: Building[]; flash: number; stars: [number, number][] };
+const skyline: Scene = {
+  id: 'skyline', name: 'Neon city', glow: 0.9,
+  setup: f => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const n = small(f) ? 11 : 26;
+    const ws = Array.from({ length: n }, () => 0.6 + rnd()), total = ws.reduce((a, b) => a + b, 0);
+    let x = 0;
+    const blds = ws.map((bw, i) => {
+      const b: Building = { x, w: bw / total, h: 0.22 + rnd() * 0.5, cols: 2 + Math.floor(rnd() * 4), rows: 0, win: [], band: i, off: rnd() * 120 };
+      b.rows = Math.max(3, Math.round(b.h * 22)); b.win = Array.from({ length: b.cols * b.rows }, rnd);
+      x += b.w; return b;
+    });
+    return { blds, flash: 0, stars: Array.from({ length: 50 }, () => [rnd(), rnd() * 0.5] as [number, number]) };
+  },
+  draw: (f, s: SkylineState) => {
+    const { ctx, w, h, hue, t } = f;
+    s.flash = kick(f, s.flash);
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, `hsl(${(hue + 250) % 360},70%,${6 + s.flash * 10}%)`); sky.addColorStop(0.7, `hsl(${(hue + 320) % 360},80%,${18 + s.flash * 14}%)`); sky.addColorStop(1, `hsl(${hue % 360},90%,${26 + s.flash * 16}%)`);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+    if (!small(f)) { ctx.fillStyle = 'rgba(255,255,255,0.7)'; for (const [x, y] of s.stars) ctx.fillRect(x * w, y * h, 1.5, 1.5 + (Math.sin(t * 0.05 + x * 99) > 0.8 ? 1 : 0)); }
+    const ground = h * 0.94, gap = small(f) ? 1 : 2;
+    const dark = new Path2D();
+    const n = s.blds.length;
+    for (const b of s.blds) {
+      const bx = b.x * w, bw = b.w * w, bh = b.h * ground, top = ground - bh;
+      const v = f.band(b.band, n);
+      ctx.fillStyle = '#06040f'; ctx.fillRect(bx, top, bw - gap, bh);
+      const cw = (bw - gap) / b.cols, rh = bh / b.rows;
+      // The louder this building's band, the more of its windows are on: they come on at once, in the same order.
+      const thr = 0.06 + v * 1.15 + s.flash * 0.3;
+      const lit = new Path2D();
+      b.win.forEach((x, k) => {
+        const px = bx + (k % b.cols) * cw + cw * 0.2, py = top + Math.floor(k / b.cols) * rh + rh * 0.2;
+        (x < thr ? lit : dark).rect(px, py, cw * 0.6, rh * 0.55);
+      });
+      ctx.fillStyle = `hsl(${(hue + b.off) % 360},100%,${58 + v * 20}%)`; ctx.fill(lit);
+      ctx.globalAlpha = 0.5 + v * 0.5; ctx.fillRect(bx, top, bw - gap, 2 + v * 3); ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fill(dark);
+    // A pool of light on the street that jumps with the bass.
+    const g = ctx.createLinearGradient(0, ground - h * 0.1, 0, h);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `hsla(${(hue + 40) % 360},100%,60%,${0.25 + f.bass * 0.45 + s.flash * 0.3})`);
+    ctx.fillStyle = g; ctx.fillRect(0, ground - h * 0.1, w, h - ground + h * 0.1);
+  }
+};
+
+type HelixState = { phase: number; kick: number };
+const helix: Scene = {
+  id: 'helix', name: 'DNA', glow: 0.9,
+  setup: () => ({ phase: 0, kick: 0 }),
+  draw: (f, s: HelixState) => {
+    const { ctx, w, h, hue } = f;
+    fade(f, 'rgba(3,2,10,0.3)');
+    s.kick = kick(f, s.kick);
+    s.phase += (0.012 + f.level * 0.03 + s.kick * 0.08) * f.step;
+    const n = small(f) ? 18 : 42, cy = h / 2, amp = h * (0.3 + f.bass * 0.08 + s.kick * 0.05), pitch = 0.42;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineWidth = small(f) ? 1 : 2.5;
+    // The two strands are sine waves half a turn apart.
+    for (const side of [1, -1]) {
+      ctx.strokeStyle = `hsla(${(hue + (side > 0 ? 0 : 180)) % 360},100%,65%,0.8)`;
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 6) {
+        const th = ((x / w - 0.04) / 0.92) * (n - 1) * pitch + s.phase;
+        if (x === 0) ctx.moveTo(x, cy + Math.sin(th) * amp * side); else ctx.lineTo(x, cy + Math.sin(th) * amp * side);
+      }
+      ctx.stroke();
+    }
+    // Rungs, then beads: the ones turned away are smaller and dimmer, drawn first.
+    const beads: { x: number; y: number; r: number; hue: number; z: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      const th = i * pitch + s.phase, y = Math.sin(th) * amp, z = Math.cos(th), v = f.band(i, n), x = w * (0.04 + 0.92 * (i / (n - 1))), hu = (hue + i * 9) % 360;
+      ctx.strokeStyle = `hsla(${hu},100%,70%,${0.12 + v * 0.7})`; ctx.lineWidth = 1 + v * 2;
+      ctx.beginPath(); ctx.moveTo(x, cy + y); ctx.lineTo(x, cy - y); ctx.stroke();
+      const r = Math.min(w, h) * (small(f) ? 0.025 : 0.016) * (0.7 + v * 2.4 + s.kick * 0.6);
+      beads.push({ x, y: cy + y, r: r * (0.75 + 0.25 * z), hue: hu, z }, { x, y: cy - y, r: r * (0.75 - 0.25 * z), hue: (hu + 180) % 360, z: -z });
+    }
+    beads.sort((a, b) => a.z - b.z);
+    for (const b of beads) {
+      ctx.fillStyle = `hsla(${b.hue},100%,60%,${0.22 + 0.1 * b.z})`; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 2.4, 0, TAU); ctx.fill();
+      ctx.fillStyle = `hsla(${b.hue},100%,${75 + b.z * 12}%,0.95)`; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+};
+
+type LaserState = { ph: number[]; kick: number };
+const lasers: Scene = {
+  id: 'lasers', name: 'Laser show', glow: 1,
+  setup: () => ({ ph: Array.from({ length: 8 }, (_, k) => k * 1.7), kick: 0 }),
+  draw: (f, s: LaserState) => {
+    const { ctx, w, h, hue } = f;
+    fade(f, 'rgba(2,1,8,0.4)');
+    s.kick = kick(f, s.kick);
+    const n = small(f) ? 4 : 8, ground = h * 0.97, len = Math.max(w, h) * 1.5;
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    for (let k = 0; k < n; k++) {
+      // The beams sweep slowly; a beat whips every one of them round.
+      s.ph[k]! += (0.02 + f.level * 0.03 + s.kick * 0.16) * (1 + k * 0.07) * f.step * (k % 2 ? -1 : 1);
+      const v = 0.4 + f.band(k * 4 + 2, n * 4 + 4) * 0.9 + s.kick * 0.5;
+      const x = w * (k + 0.5) / n, hu = (hue + k * 360 / n) % 360;
+      const beams = new Path2D();
+      for (let b = 0; b < 3; b++) {
+        const a = -Math.PI / 2 + Math.sin(s.ph[k]! + b * 0.8) * (0.75 + s.kick * 0.4) + (b - 1) * 0.28;
+        beams.moveTo(x, ground); beams.lineTo(x + Math.cos(a) * len, ground + Math.sin(a) * len);
+      }
+      ctx.strokeStyle = `hsla(${hu},100%,55%,${Math.min(1, 0.16 * v)})`; ctx.lineWidth = (small(f) ? 6 : 14) * (0.6 + v * 0.4); ctx.stroke(beams);
+      ctx.strokeStyle = `hsla(${hu},100%,${78 + s.kick * 15}%,${Math.min(1, 0.55 * v)})`; ctx.lineWidth = small(f) ? 1.2 : 2.2; ctx.stroke(beams);
+      const r = Math.min(w, h) * (0.04 + v * 0.03);
+      const g = ctx.createRadialGradient(x, ground, 0, x, ground, r);
+      g.addColorStop(0, `hsla(${hu},100%,85%,0.9)`); g.addColorStop(1, `hsla(${hu},100%,50%,0)`);
+      ctx.fillStyle = g; ctx.fillRect(x - r, ground - r, r * 2, r * 2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+};
+
+type Mote = { a: number; r: number; vr: number; spin: number; k: number };
+type SwarmState = { motes: Mote[]; rings: number[] };
+const swarm: Scene = {
+  id: 'swarm', name: 'Swarm', glow: 1,
+  setup: f => ({ motes: Array.from({ length: small(f) ? 120 : 560 }, (_, i) => ({ a: Math.random() * TAU, r: 0.2 + Math.random() * 0.3, vr: 0, spin: (0.4 + Math.random()) * (i % 2 ? 1 : -1), k: i })), rings: [] }),
+  draw: (f, s: SwarmState) => {
+    const { ctx, w, h, hue } = f;
+    fade(f, 'rgba(3,1,10,0.22)');
+    const base = Math.min(w, h) * 0.5, cx = w / 2, cy = h / 2, sx = Math.min(1.6, w / h);
+    if (f.beat) s.rings.push(0);
+    ctx.globalCompositeOperation = 'lighter';
+    // Every mote circles the middle at a distance its own band sets; a beat throws all of them outward and they spring back.
+    const buckets = 12, paths: Path2D[] = Array.from({ length: buckets }, () => new Path2D());
+    const halo: Path2D[] = Array.from({ length: buckets }, () => new Path2D());
+    const sz = small(f) ? 2.2 : 4.5;
+    for (const m of s.motes) {
+      const want = 0.3 + f.band(m.k % 32, 32) * 0.6 + (m.k % 7) * 0.03;
+      if (f.beat) m.vr += (0.05 + Math.random() * 0.12) * (1 + f.bass);
+      m.vr += (want - m.r) * 0.03 * f.step; m.vr *= Math.pow(0.9, f.step); m.r += m.vr * f.step;
+      m.a += m.spin * (0.006 + f.level * 0.02 + Math.abs(m.vr) * 0.3) * f.step;
+      const x = cx + Math.cos(m.a) * m.r * base * sx, y = cy + Math.sin(m.a) * m.r * base;
+      const b = Math.floor(((m.a / TAU) % 1 + 1) * buckets) % buckets;
+      paths[b]!.rect(x - sz / 2, y - sz / 2, sz, sz); halo[b]!.rect(x - sz * 1.6, y - sz * 1.6, sz * 3.2, sz * 3.2);
+    }
+    for (let b = 0; b < buckets; b++) {
+      const hu = (hue + (b / buckets) * 360) % 360;
+      ctx.fillStyle = `hsla(${hu},100%,60%,0.16)`; ctx.fill(halo[b]!);
+      ctx.fillStyle = `hsla(${hu},100%,78%,1)`; ctx.fill(paths[b]!);
+    }
+    for (let i = s.rings.length - 1; i >= 0; i--) {
+      const r = (s.rings[i]! += 0.025 * f.step);
+      if (r > 1.3) { s.rings.splice(i, 1); continue; }
+      ctx.strokeStyle = `hsla(${(hue + 180) % 360},100%,70%,${(1 - r / 1.3) * 0.8})`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(cx, cy, r * base * sx, r * base, 0, 0, TAU); ctx.stroke();
+    }
+    const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, base * (0.12 + f.bass * 0.15));
+    core.addColorStop(0, `hsla(${(hue + 40) % 360},100%,75%,${0.4 + f.bass * 0.5})`); core.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = core; ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+};
+
+const lava: Scene = { gl: lavaGl, id: 'lava', name: 'Lava lamp' };
+const glass: Scene = { gl: glassGl, id: 'glass', name: 'Stained glass' };
+const nebula: Scene = { gl: nebulaGl, id: 'nebula', name: 'Nebula' };
+const hyperspace: Scene = { gl: hyperspaceGl, id: 'hyperspace', name: 'Hyperspace' };
+const chrome: Scene = { gl: chromeGl, id: 'chrome', name: 'Liquid chrome' };
+
 /** In picker order, grouped: feelings, spectrum, waves, space, geometry, fractals, fields. */
 export const SCENE_LIST: Scene[] = [
   rain, petals, sunrise, fireworks, fireflies, snow,
-  bars, led, radial, pulse, spikes, vu, waterfall,
-  mist, waves, aurora, scope, lissajous, terrain,
-  alchemy, plenoptic, starfield, galaxy, fountain, bubbles,
+  bars, led, radial, pulse, spikes, vu, waterfall, mirror, skyline, lasers,
+  mist, waves, aurora, scope, lissajous, terrain, helix, chrome,
+  alchemy, plenoptic, starfield, galaxy, fountain, bubbles, nebula, hyperspace, swarm,
   tunnel, ripples, kaleidoscope, battery, lightning, colors, matrix,
-  mandelbrot, julia, fractalTree, fern, sierpinski,
-  plasma, fire
+  mandelbrot, julia, fractalTree, fern, sierpinski, glass,
+  plasma, fire, lava
 ];
 export const SCENE_BY_ID = new Map(SCENE_LIST.map(s => [s.id, s]));

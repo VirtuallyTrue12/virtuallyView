@@ -352,3 +352,154 @@ vec3 shade(vec2 p) {
   return c;
 }`
 };
+
+// ---------- Lava lamp: blobs that swell with the bass ----------
+
+type LavaState = { pos: number[] };
+export const lavaGl: GlScene & { setup: () => LavaState } = {
+  resolution: 0.75,
+  setup: () => ({ pos: new Array(40).fill(0) }),
+  uniforms: (f: GlFrameInput, s: LavaState) => {
+    const aspect = f.width / f.height;
+    for (let i = 0; i < 10; i++) {
+      // Each blob drifts up and down its own slow path; its size follows its own slice of the spectrum.
+      s.pos[i * 4] = Math.sin(f.time * (0.13 + i * 0.021) + i * 2.1) * 0.38 * aspect;
+      s.pos[i * 4 + 1] = Math.sin(f.time * (0.17 + i * 0.019) + i * 1.3) * 0.42;
+      s.pos[i * 4 + 2] = 0.07 + (f.spectrum[Math.floor((i / 10) * 100)]! / 255) * 0.13 + f.bass * 0.06 + f.beat * 0.07;
+      s.pos[i * 4 + 3] = i / 10 + f.hue / 360;
+    }
+    return { uLava: s.pos };
+  },
+  frag: `
+uniform vec4 uLava[10];
+vec3 shade(vec2 p) {
+  vec2 uv = (p - 0.5 * uRes) / min(uRes.x, uRes.y);
+  float field = 0.0;
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 10; i++) {
+    vec2 d = uv - uLava[i].xy;
+    float v = uLava[i].z * uLava[i].z / max(dot(d, d), 1e-4);
+    field += v;
+    acc += pal(uLava[i].w, vec3(0.5), vec3(0.5), vec3(1.0), vec3(0.0, 0.33, 0.67)) * v;
+  }
+  vec3 col = acc / max(field, 1e-4);
+  vec3 bg = pal(uHue + length(uv) * 0.35, vec3(0.5), vec3(0.5), vec3(1.0), vec3(0.0, 0.33, 0.67)) * (0.1 + 0.12 * uBass + 0.2 * uBeat);
+  // Light spills around the wax, a hot rim where it meets the dark, a bright body inside.
+  vec3 c = bg + col * pow(min(field, 3.0), 0.8) * (0.3 + uBass * 0.3);
+  float body = smoothstep(0.85, 1.15, field);
+  vec3 inner = col * (1.0 + 0.5 * clamp(field - 1.0, 0.0, 2.0)) + vec3(1.0) * smoothstep(1.0, 1.2, field) * (1.0 - smoothstep(1.2, 1.7, field)) * 0.4;
+  return mix(c, inner * (1.0 + uBeat * 0.5), body);
+}`
+};
+
+// ---------- Stained glass: cells that light up with their band ----------
+
+export const glassGl: GlScene = {
+  frag: `
+vec3 shade(vec2 p) {
+  vec2 uv = (p - 0.5 * uRes) / min(uRes.x, uRes.y) * 6.0;
+  vec2 g = floor(uv), f = fract(uv);
+  float d1 = 8.0, d2 = 8.0;
+  vec2 id = vec2(0.0);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 o = vec2(float(i), float(j)), cell = g + o;
+    vec2 h2 = vec2(hash(cell), hash(cell + 7.3));
+    // Every seed wanders a little, so the panes keep reshaping.
+    float d = length(o + 0.5 + 0.38 * sin(uTime * (0.3 + 0.6 * h2) + TAU * h2.yx) - f);
+    if (d < d1) { d2 = d1; d1 = d; id = cell; } else if (d < d2) d2 = d;
+  }
+  float h = hash(id + 3.1);
+  float edge = smoothstep(0.0, 0.08, d2 - d1);
+  vec3 c = pal(h + uHue + uTime * 0.02, vec3(0.5), vec3(0.5), vec3(1.0), vec3(0.0, 0.33, 0.67));
+  // Each pane burns with its own slice of the spectrum; a beat sets a random half of them off.
+  float lit = 0.15 + spec(h * 0.9) * 1.6 + uBeat * step(0.5, hash(id + floor(uTime * 3.0))) * 1.2;
+  vec3 glass = c * lit * (0.65 + 0.35 * (1.0 - d1)) * (0.85 + 0.3 * noise(uv * 4.0));
+  return glass * edge + vec3(1.0, 0.9, 0.8) * (1.0 - edge) * 0.05 * (1.0 + uBeat * 4.0);
+}`
+};
+
+// ---------- Nebula: warped clouds that flash on the beat ----------
+
+export const nebulaGl: GlScene = {
+  resolution: 0.5,
+  frag: `
+vec3 shade(vec2 p) {
+  vec2 uv = (p - 0.5 * uRes) / min(uRes.x, uRes.y) * 2.2;
+  float t = uTime * 0.07;
+  vec2 q = vec2(fbm(uv + t), fbm(uv + vec2(5.2, 1.3) - t));
+  vec2 r = vec2(fbm(uv + 2.6 * q + vec2(1.7, 9.2) + uBass * 0.9), fbm(uv + 2.6 * q + vec2(8.3, 2.8) - t));
+  float f = fbm(uv + 3.0 * r);
+  vec3 a = pal(f * 1.3 + r.x + uHue + t, vec3(0.5), vec3(0.5), vec3(1.0), vec3(0.0, 0.33, 0.67));
+  vec3 b = pal(q.y * 1.5 + uHue + 0.5, vec3(0.5), vec3(0.5), vec3(1.0), vec3(0.0, 0.33, 0.67));
+  float dens = smoothstep(0.1, 0.7, f);
+  vec3 col = mix(b * 0.3, a, dens) * (0.25 + 1.8 * dens * dens);
+  col += pow(f, 4.0) * vec3(1.0, 0.85, 0.95) * (1.0 + uTreble);
+  col *= 1.0 + uBeat * 1.4 + uBass * 0.5;
+  vec2 g = floor(p / 2.5);
+  return col + vec3(step(0.995, hash(g)) * (0.3 + uTreble + 0.4 * uBeat));
+}`
+};
+
+// ---------- Hyperspace: neon hexagons rushing at you ----------
+
+type HyperState = { dist: number; last: number };
+export const hyperspaceGl: GlScene & { setup: () => HyperState } = {
+  setup: () => ({ dist: 0, last: 0 }),
+  uniforms: (f: GlFrameInput, s: HyperState) => {
+    const dt = Math.min(0.1, Math.max(0, f.time - s.last)); s.last = f.time;
+    // Always flying forward; every beat is a lurch.
+    s.dist += dt * (1.2 + f.bass * 2.5 + f.beat * 9);
+    return { uDist: s.dist };
+  },
+  frag: `
+uniform float uDist;
+vec3 rings(vec2 uv, float off) {
+  vec2 a = abs(uv);
+  float r = max(max(dot(a, vec2(0.866025, 0.5)), a.y), 1e-3);
+  float z = 0.55 / r + uDist + off;
+  float id = floor(z), w = fract(z);
+  vec3 c = pal(id * 0.11 + uHue, vec3(0.5), vec3(0.5), vec3(1.0), vec3(0.0, 0.33, 0.67));
+  float b = 0.3 + spec(fract(id * 0.137) * 0.9) * 1.7 + uBeat * 0.6;
+  // A bright edge with a glow trailing behind it; fading out toward the far end.
+  return c * (exp(-w * 10.0) + 0.18 * exp(-w * 2.0)) * b * smoothstep(0.0, 0.22, r);
+}
+vec3 shade(vec2 p) {
+  vec2 uv = (p - 0.5 * uRes) / min(uRes.x, uRes.y);
+  uv *= rot(uTime * 0.12 + sin(uTime * 0.3) * 0.4);
+  // The colours part on a beat, like a lens at speed.
+  float s = 0.012 + uBeat * 0.06;
+  vec3 c = vec3(rings(uv, 0.0).r, rings(uv, s).g, rings(uv, s * 2.0).b);
+  float r = length(uv);
+  c += vec3(1.0, 0.95, 0.9) * exp(-r * 9.0) * (0.35 + uBass * 1.2 + uBeat);
+  c += pal(uHue, vec3(0.5), vec3(0.5), vec3(1.0), vec3(0.0, 0.33, 0.67)) * uBeat * smoothstep(0.1, 0.0, abs(r - (1.0 - uBeat) * 1.1));
+  return c;
+}`
+};
+
+// ---------- Liquid chrome: an oil slick that ripples ----------
+
+export const chromeGl: GlScene = {
+  resolution: 0.6,
+  frag: `
+float hgt(vec2 p) {
+  float t = uTime * 0.25;
+  vec2 w = p + 0.35 * vec2(sin(p.y * 2.1 + t), cos(p.x * 1.9 - t * 1.1));
+  float h = sin(w.x * 2.3 + t) + sin(w.y * 2.9 - t * 0.8) + 0.5 * sin((w.x + w.y) * 4.1 + t * 1.3);
+  float r = length(p);
+  // A beat drops a stone in the middle: one ring runs outward.
+  return h + uBeat * 0.7 * exp(-r * 0.7) * sin(r * 12.0 - (1.0 - uBeat) * 9.0);
+}
+vec3 shade(vec2 p) {
+  vec2 uv = (p - 0.5 * uRes) / min(uRes.x, uRes.y) * 2.0;
+  float e = 0.02, amp = 0.5 + uBass * 1.1 + uMids * 0.4;
+  float dx = hgt(uv + vec2(e, 0.0)) - hgt(uv - vec2(e, 0.0)), dy = hgt(uv + vec2(0.0, e)) - hgt(uv - vec2(0.0, e));
+  vec3 n = normalize(vec3(-dx * amp, -dy * amp, 2.0 * e));
+  vec3 r = reflect(vec3(0.0, 0.0, -1.0), n);
+  // Chrome: the mirrored room is a few bright bands; the film on top turns the whole colour wheel.
+  float band = smoothstep(0.35, 0.65, 0.5 + 0.5 * sin(r.y * 7.0 + r.x * 3.0 + uTime * 0.2));
+  float film = dot(n.xy, n.xy) * 4.5 + hgt(uv) * 0.25;
+  vec3 irid = pal(film + uHue + uTime * 0.03, vec3(0.5), vec3(0.5), vec3(1.0), vec3(0.0, 0.33, 0.67));
+  vec3 c = irid * (0.12 + band * 1.1) + vec3(1.0) * pow(max(dot(r, normalize(vec3(0.4, 0.5, 0.8))), 0.0), 36.0) * 2.0;
+  return c * (0.8 + uBass * 0.5 + uBeat * 0.5);
+}`
+};
