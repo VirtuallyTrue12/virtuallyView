@@ -15,7 +15,7 @@ Not started. Listed so nobody wonders whether they were forgotten. Highest impac
 - Sign-in through an existing account system (LDAP, single sign-on).
 - Editing a title's details by hand: identify the right match, pick another poster.
 - Scheduled recording (record now already works; the programme guide is built).
-- An EPUB and comic reader inside the app.
+- A comic reader inside the app (EPUB and PDF books already open in the built-in reader).
 - Plugins. This needs a sandbox first: a plugin runs someone else's code next to your library and your accounts.
 - Quick Connect for signing in from a TV app, once a TV app exists.
 - Casting subtitles to DLNA screens.

@@ -25,6 +25,7 @@ A self-hosted home for your movies, TV shows and music. One command, one page, a
 - **One app instead of five.** Library, player, requests, downloads and settings in one interface. No separate media server, request app or download dashboard to wire together.
 - **Sets itself up.** One command starts everything and connects every service to every other one. No API keys to copy, no ports to match.
 - **Repairs itself.** Stuck or dead downloads are replaced with another release, a dead VPN relay is swapped for a working one, and a half-downloaded show keeps searching for the missing episodes, without you noticing.
+- **Learns each person's taste, on your machine.** Suggestions for every profile come from what it watches, plays, rates and hides, worked out on your own server. No recommendation service sees who watched what.
 - **Plays anything in the browser.** Direct play when the browser can, live conversion when it cannot (MKV, HEVC, DTS, 5.1 audio), with seeking that just works.
 - **Every screen in the house.** Phones, TVs and laptops open it at the address shown in Settings, including your Tailscale address for watching away from home. Cast to Chromecast, AirPlay or DLNA.
 - **Private by default.** Searches can go through a free, no-account VPN or Tor, and nothing needs a cloud account.
@@ -75,16 +76,17 @@ It does not supply media and it does not replace the tools behind it. It is the 
 
 ## What you get
 
-- **Library.** Movies, TV and music from Radarr, Sonarr and Lidarr, with sort, filters (genre, studio, collection), A-Z jump, Continue Watching, Next Up and a personal My List. Music has lyrics, instant mix and a full track list with missing tracks marked. Concerts and music videos you download file themselves under the artist (created if new) in Concerts and Videos sections ([how](docs/concerts-and-videos.md)).
+- **Library.** Movies, TV and music from Radarr, Sonarr and Lidarr. Each section opens with personal shelves (Continue watching, Next Up, For you, Because you watched, favourites, collections) above the full library with sort, filters (genre, studio, collection), A-Z jump and a personal My List. A soft, faded glow of the artwork you point at sits behind the page. Music has lyrics, instant mix, a weekly Release radar of new albums and singles from artists you play and artists like them, full-screen visualizers that move with the beat, and a full track list with missing tracks marked. Concerts and music videos you download file themselves under the artist (created if new) in Concerts and Videos sections ([how](docs/concerts-and-videos.md)).
 - **Player.** Direct play where the browser can, live conversion with ffmpeg where it cannot (MKV, HEVC, DTS). Seek bar with chapter marks, Skip intro and Skip credits, speed, fullscreen, picture in picture, subtitles (sidecar files, text tracks and picture tracks such as PGS), audio track and quality choice while converting, and next episode with an episode picker.
-- **Requests.** One search across your library and everything you can request, with posters. Pick the exact match and the quality profile (for example Ultra-HD if you have a 4K screen). Requesting a film that is still in cinemas warns that only camera copies exist and offers to wait for a proper release. Follow progress from search to download to import, and manage failed requests in bulk.
+- **Discover.** Movies, TV shows and music that are not in your library yet, picked for each profile, with details, trailers, one-press requests and Not interested. Why this? shows the reason behind a pick, and three sliders (newer or classics, your usual languages or the whole world, popular or hidden gems) tune the suggestions. Movie night finds titles that suit several profiles at once. Coming soon lists what is about to come out: save a film or show to My list and it is requested for you when it is released.
+- **Requests.** One search across your library and everything you can request, with posters. Pick the exact match and the quality profile (for example Ultra-HD if you have a 4K screen). Shows can come season by season: the next season is fetched as you reach the end of the one before, so a long show does not fill the disk up front (shows with three or more seasons do this unless you choose Whole show). Requesting a film that is still in cinemas warns that only camera copies exist and offers to wait for a proper release. Follow progress from search to download to import, and manage failed requests in bulk.
 - **Downloads.** The qBittorrent and NZBGet queue, with pause, resume and remove. A setup checklist and one-click public indexers (Settings > Indexers) make sure requests actually find something. A short starting set of lawful sources is connected automatically; one click in Settings > Indexers adds every public, non-adult source that answers (a bundled FlareSolverr helps with Cloudflare-protected ones), so one being slow or blocked does not leave requests stuck.
 - **Accounts.** Several users, an administrator role, per-person watch progress and lists, profile pictures, age limits per person, a list of signed-in devices, sign in another device with a code, and sign-up closed unless you open it. Optional request approval and per-person limits. Other devices on your network sign in at the same address.
 - **Refresh.** A button in the top bar of every page reloads what you are looking at and asks the server to forget its short-lived caches and re-check requests and downloads now (it is hidden while a video plays).
 - **Notifications.** A bell in the top bar, desktop pop-ups, and channels for Discord, Slack, Telegram, ntfy, Gotify, webhooks and email.
 - **Backups.** Daily automatic backup, one-click download and restore, and an admin command line for when you are locked out.
 - **Themes.** Fifteen themes with live previews, chosen per device, plus a theme creator. Light, dark or follow the system.
-- **Live TV, photos and books.** Live channels from any M3U playlist with record-now, seek-bar preview thumbnails in the player, a photo browser with slideshow, and a book shelf. Cast to a TV with Chromecast, AirPlay or DLNA, no account needed ([casting](docs/casting.md)).
+- **Live TV, photos and books.** Live channels from any M3U playlist with record-now, seek-bar preview thumbnails in the player, a photo browser with slideshow, and books with a built-in EPUB and PDF reader and an audiobook player. Cast to a TV with Chromecast, AirPlay or DLNA, no account needed ([casting](docs/casting.md)).
 - **Wiki and other apps.** Offline Wikipedia, medical and survival libraries through Kiwix, and links to Immich, Audiobookshelf and Kavita, each one command away ([wiki](docs/kiwix.md), [apps](docs/apps.md)).
 - **Optional assistant.** A local model through Ollama that can answer questions and act on your library, with confirmation for anything destructive.
 - **Privacy.** Searches through a free VPN with no account (VPN Gate), or downloads and searches through your own VPN provider, and Tor for search ([privacy](docs/privacy.md)). The free relays do not carry torrent traffic, so with them downloads go direct. Optional automatic updates ([updates](docs/updates.md)).
@@ -92,7 +94,7 @@ It does not supply media and it does not replace the tools behind it. It is the 
 
 ### Limits
 
-SABnzbd, Plex and Emby are not supported. virtuallyView plays files itself and needs no other media server. Scheduled live TV recording, a programme guide, an EPUB reader and plugins are planned for [phase 2](docs/roadmap.md). Picture subtitles (PGS, VobSub) are drawn onto the video, so they only work while the file is being converted. Missing metadata or an offline service limits what a page can show, and the pages say so.
+SABnzbd, Plex and Emby are not supported. virtuallyView plays files itself and needs no other media server. Scheduled live TV recording, a comic reader and plugins are planned for [phase 2](docs/roadmap.md). Picture subtitles (PGS, VobSub) are drawn onto the video, so they only work while the file is being converted. Missing metadata or an offline service limits what a page can show, and the pages say so.
 
 ## Privacy
 
@@ -100,6 +102,7 @@ Self-hosted does not mean nothing leaves the machine.
 
 - Library actions talk to the services you configured. Those services make their own metadata, indexer and download requests.
 - Posters, trailers and cast photos are loaded from public sites (TMDB, YouTube, MusicBrainz, Wikipedia). Those sites see the request. The outbound proxy setting can hide the server's own lookups.
+- Discover and Release radar ask Radarr's discovery lists, TVmaze, Deezer and Apple's iTunes Search for titles and release dates. Those services see the lookups (an artist's name, for example), but matching them to each profile's taste happens on your server, and the history behind it is never sent.
 - Search suggestions send your query text to Wikipedia. Ollama model downloads need the network; a local model runs inference on your machine.
 
 Read your service settings before pointing this at anything sensitive. For routing search or downloads through Tor or a VPN, see [privacy](docs/privacy.md).
