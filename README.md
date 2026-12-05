@@ -38,15 +38,27 @@ A self-hosted home for your movies, TV shows and music. One command, one page, a
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/search.jpg" alt="Search and request with quality choice"></td>
-    <td><img src="docs/screenshots/player.jpg" alt="Player with chapters, subtitles, quality and next episode"></td>
+    <td><img src="docs/screenshots/discover.jpg" alt="Discover: films, shows and music picked for this profile"></td>
+    <td><img src="docs/screenshots/why-this.jpg" alt="Why this? shows what a suggestion is based on"></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/series.jpg" alt="TV show page"></td>
-    <td><img src="docs/screenshots/appearance.jpg" alt="Fifteen themes with live previews"></td>
+    <td><img src="docs/screenshots/movie-night.jpg" alt="Movie night: picks that suit everyone watching"></td>
+    <td><img src="docs/screenshots/show.jpg" alt="A show from Discover, with trailer, request and season by season"></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/midnight.jpg" alt="Midnight theme"></td>
+    <td><img src="docs/screenshots/movies.jpg" alt="Movies: Continue watching and For you over a faded backdrop"></td>
+    <td><img src="docs/screenshots/music.jpg" alt="Release radar and artists like the ones you play"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/search.jpg" alt="Search and request with quality and download choice"></td>
+    <td><img src="docs/screenshots/player.jpg" alt="Player with subtitles, quality and casting"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/visualizer.jpg" alt="Laser show, one of the music visualizers"></td>
+    <td><img src="docs/screenshots/appearance.jpg" alt="Sixteen themes with live previews"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/apple-tv-style.jpg" alt="Apple TV style theme"></td>
     <td><img src="docs/screenshots/glass.jpg" alt="Glassmorphism theme"></td>
   </tr>
 </table>
@@ -85,7 +97,7 @@ It does not supply media and it does not replace the tools behind it. It is the 
 - **Refresh.** A button in the top bar of every page reloads what you are looking at and asks the server to forget its short-lived caches and re-check requests and downloads now (it is hidden while a video plays).
 - **Notifications.** A bell in the top bar, desktop pop-ups, and channels for Discord, Slack, Telegram, ntfy, Gotify, webhooks and email.
 - **Backups.** Daily automatic backup, one-click download and restore, and an admin command line for when you are locked out.
-- **Themes.** Fifteen themes with live previews, chosen per device, plus a theme creator. Light, dark or follow the system.
+- **Themes.** Sixteen themes with live previews, chosen per device, plus a theme creator. Light, dark or follow the system.
 - **Live TV, photos and books.** Live channels from any M3U playlist with record-now, seek-bar preview thumbnails in the player, a photo browser with slideshow, and books with a built-in EPUB and PDF reader and an audiobook player. Cast to a TV with Chromecast, AirPlay or DLNA, no account needed ([casting](docs/casting.md)).
 - **Wiki and other apps.** Offline Wikipedia, medical and survival libraries through Kiwix, and links to Immich, Audiobookshelf and Kavita, each one command away ([wiki](docs/kiwix.md), [apps](docs/apps.md)).
 - **Optional assistant.** A local model through Ollama that can answer questions and act on your library, with confirmation for anything destructive.
