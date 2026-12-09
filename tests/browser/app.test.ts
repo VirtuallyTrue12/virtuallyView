@@ -567,6 +567,26 @@ describe('plays what the browser actually can, not just what the file name predi
     expect(errors).toEqual([]);
   });
 
+  it('light mode starts the 720p copy at the resume point, not at the beginning', async () => {
+    await page.route('**/api/movies/radarr-504', r => r.fulfill(json({ id: 'radarr-504', title: 'Light Resume', status: 'available' })));
+    await page.route('**/api/stream/radarr-504/info**', r => r.fulfill(json({ playable: true, transcodingAvailable: true, durationSeconds: 7000, container: 'mp4', videoCodec: 'h264', audioCodec: 'aac', height: 1080, reason: null })));
+    await page.route('**/api/progress/movie/radarr-504', r => r.fulfill(json({ percent: 10, positionSeconds: 600 })));
+    await page.route('**/api/stream/radarr-504/subtitles', r => r.fulfill(json({ subtitles: [] })));
+    await page.route('**/api/stream/radarr-504', r => r.fulfill({ status: 200, contentType: 'video/mp4', body: 'not a video' }));
+    const converted: string[] = [];
+    await page.route('**/api/stream/radarr-504/transcode**', r => { converted.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'video/mp4', body: 'not a video either' }); });
+    await page.evaluate(() => localStorage.setItem('vv-lite', 'on'));
+    try {
+      await page.goto(base + '/movies/radarr-504/play');
+      await page.waitForSelector('.vp-heading');
+      await expect.poll(() => converted.length, { timeout: 15_000 }).toBeGreaterThan(0);
+      const first = new URL(converted[0]!).searchParams;
+      expect([first.get('start'), first.get('height')]).toEqual(['600', '720']);
+    } finally {
+      await page.evaluate(() => localStorage.removeItem('vv-lite'));
+    }
+  });
+
   it('stays paused here while it plays on a TV, until "Watch here instead" takes it back', async () => {
     await page.route('**/api/movies/radarr-503', r => r.fulfill(json({ id: 'radarr-503', title: 'On The TV', status: 'available' })));
     await page.route('**/api/stream/radarr-503/info', r => r.fulfill(json({ playable: true, transcodingAvailable: true, durationSeconds: 100, container: 'mp4', videoCodec: 'h264', audioCodec: 'aac', reason: null })));

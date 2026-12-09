@@ -361,7 +361,9 @@ export default function VideoPlayer({
   // Changing audio track or quality re-runs the conversion from where we are.
   const restartWith = (apply: () => void) => {
     wantPlay.current = videoRef.current ? !videoRef.current.paused || wantPlay.current : true;
-    setOffset(Math.floor(position));
+    // A direct file that has not jumped to the resume point yet (light mode switches to 720p at once) restarts there.
+    const at = isTranscode ? position : resumeApplied.current ? (videoRef.current?.currentTime ?? position) : startAt;
+    setOffset(Math.floor(at));
     setTime(0);
     setWaiting(true);
     apply();
