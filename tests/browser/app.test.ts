@@ -233,6 +233,15 @@ describe('video conversion hardware', () => {
   });
 });
 
+describe('connect other devices', () => {
+  it('offers the desktop app next to the TV app', async () => {
+    await page.goto(base + '/settings?cat=network');
+    await page.getByRole('link', { name: '/download/virtuallyview-tv.apk' }).waitFor();
+    expect(await page.getByRole('link', { name: 'the latest release' }).getAttribute('href')).toBe('https://github.com/VirtuallyTrue12/virtuallyView/releases/latest');
+    expect(errors).toEqual([]);
+  });
+});
+
 describe('empty library pages', () => {
   it('render without errors and without a wall of nothing', async () => {
     for (const path of ['/movies', '/series', '/music', '/requests', '/downloads', '/search']) {

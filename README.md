@@ -167,6 +167,10 @@ On Podman, a few things behave differently after a reboot. See [troubleshooting]
 
 Anyone on your network can open `http://<this-computer's-ip>:3000`. Add their accounts under Settings > Users, or switch on sign-up under Settings > Server. Settings > Server also has the address to share and a note about the firewall. To watch on a TV, follow [watching on your TV](docs/tv.md): the TV's browser, casting, or a TV the server finds by itself.
 
+### Desktop app
+
+virtuallyView also comes as an app for Windows, macOS and Linux. It opens your server in its own window, finds it on your network by itself, and plays films and episodes in mpv: the original file at full quality, in any format, with nothing converted. Download it from the [latest release](https://github.com/VirtuallyTrue12/virtuallyView/releases/latest) (an installer for Windows with mpv included, a `.dmg` for Mac, an AppImage, `.deb` or `.rpm` for Linux) and see [the desktop app](docs/desktop.md) for installing and first steps. For an Android TV or Google TV there is [the TV app](docs/android-tv.md).
+
 ### From source
 
 Requires Node.js 22.5 or newer (the server uses the built-in SQLite module; the Docker image runs Node 24).
@@ -208,6 +212,7 @@ Running from source instead: install Ollama from https://ollama.com, start it wi
 ```
 apps/web/               React + Vite frontend
 apps/server/            Fastify API and services
+apps/desktop/           Desktop app (Tauri 2 + Rust)
 packages/integrations/  Radarr, Sonarr, Prowlarr, Lidarr, Bazarr, qBittorrent, NZBGet adapters
 packages/themes/        Theme token schema and validation
 packages/ai/            Assistant provider contract and tools
@@ -230,6 +235,7 @@ scripts/                Setup and provisioning
 - [Features](docs/features.md)
 - [Administration](docs/administration.md): indexers, approvals, notifications, backup, locked-out recovery
 - [Watching on your TV](docs/tv.md)
+- [The desktop app (Windows, macOS, Linux)](docs/desktop.md) and [the Android TV app](docs/android-tv.md)
 - [Casting](docs/casting.md)
 - [Privacy: anonymous search and downloads (Tor, VPN)](docs/privacy.md)
 - [Rights and acceptable use](docs/acceptable-use.md)

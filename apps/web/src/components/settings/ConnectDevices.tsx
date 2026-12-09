@@ -90,6 +90,9 @@ export default function ConnectDevices({ settings, onSaved }: { settings: Server
       <p className="model-suggest-meta">
         Have an Android TV or Google TV (such as a Sony Bravia)? Install the virtuallyView TV app: on the TV, open <a href="/download/virtuallyview-tv.apk">/download/virtuallyview-tv.apk</a> (after allowing unknown sources). Step-by-step help is in <code>docs/android-tv.md</code>.
       </p>
+      <p className="model-suggest-meta">
+        On a Windows, Mac or Linux computer, the virtuallyView desktop app opens this server in its own window and plays films in mpv at full quality. Download it from <a href="https://github.com/VirtuallyTrue12/virtuallyView/releases/latest" target="_blank" rel="noreferrer">the latest release</a>. Step-by-step help is in <code>docs/desktop.md</code>.
+      </p>
       <label className="settings-row" style={{ gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
         <input
           type="checkbox"
