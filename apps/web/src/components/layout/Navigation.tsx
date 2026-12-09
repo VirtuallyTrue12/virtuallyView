@@ -198,7 +198,7 @@ function Sidebar({ user, onSignOut, onRefresh }: { user?: AuthUser | null; onSig
           {onSignOut && <UserMenu user={user} onSignOut={onSignOut} />}
           <span className="sidebar-foot-tools">
             {onRefresh && <RefreshButton onRefresh={onRefresh} />}
-            <NotificationBell />
+            <NotificationBell kid={user.isKid} />
           </span>
         </div>
       )}
@@ -244,7 +244,7 @@ function TopBar({ user, onSignOut, onRefresh }: { user?: AuthUser | null; onSign
       <div className="nav-tools" ref={tools}>
         {user && <NavLink to="/search" className="nav-search" aria-label="Search"><SvgIcon name="search" size={19} /></NavLink>}
         {user && onRefresh && <RefreshButton onRefresh={onRefresh} />}
-        {user && <NotificationBell />}
+        {user && <NotificationBell kid={user.isKid} />}
         {user && onSignOut && <UserMenu user={user} onSignOut={onSignOut} />}
       </div>
     </nav>

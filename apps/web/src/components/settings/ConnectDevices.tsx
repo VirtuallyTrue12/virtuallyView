@@ -39,7 +39,7 @@ export default function ConnectDevices({ settings, onSaved }: { settings: Server
     }
   };
 
-  const shown = address || `http://<this-computer's-ip>:${settings?.port ?? 3000}`;
+  const shown = address || `http://<this-computer's-ip>:${port}`;
 
   return (
     <div className="settings-section" style={{ marginTop: 'var(--spacing-md)' }}>
@@ -70,7 +70,7 @@ export default function ConnectDevices({ settings, onSaved }: { settings: Server
           style={{ flex: 1, minWidth: 240 }}
           value={address}
           onChange={e => setAddress(e.target.value)}
-          placeholder={`http://192.168.1.20:${settings?.port ?? 3000}`}
+          placeholder={`http://192.168.1.20:${port}`}
           aria-label="Address other devices use"
         />
         <button className="btn btn-secondary btn-sm" type="button" disabled={busy} onClick={() => void save({ publicUrl: address }, 'Address saved.')}>Save address</button>
@@ -85,10 +85,10 @@ export default function ConnectDevices({ settings, onSaved }: { settings: Server
         <li>On the other device, join the same Wi-Fi/network and open <strong>{shown}</strong> in a browser.</li>
         <li>Sign in with an account you created under <strong>Settings, then People and requests</strong>, or turn on sign-up below.</li>
         <li>Tick <em>Stay signed in</em> on personal devices so it remembers them for 30 days.</li>
-        <li>Can't connect? Allow port {settings?.port ?? 3000} through this computer's firewall.</li>
+        <li>Can't connect? Allow port {port} through this computer's firewall.</li>
       </ol>
       <p className="model-suggest-meta">
-        Have an Android TV or Google TV (such as a Sony Bravia)? Install the virtuallyView TV app: on the TV, open <a href="/download/virtuallyview-tv.apk">/download/virtuallyview-tv.apk</a> (after allowing unknown sources). Step-by-step help is in <code>docs/android-tv.md</code>.
+        Have an Android TV or Google TV (such as a Sony Bravia)? Install the virtuallyView TV app: on the TV, open <a href="/download/virtuallyview-tv.apk">{shown}/download/virtuallyview-tv.apk</a> (after allowing unknown sources). Step-by-step help is in <code>docs/android-tv.md</code>.
       </p>
       <p className="model-suggest-meta">
         On a Windows, Mac or Linux computer, the virtuallyView desktop app opens this server in its own window and plays films in mpv at full quality. Download it from <a href="https://github.com/VirtuallyTrue12/virtuallyView/releases/latest" target="_blank" rel="noreferrer">the latest release</a>. Step-by-step help is in <code>docs/desktop.md</code>.

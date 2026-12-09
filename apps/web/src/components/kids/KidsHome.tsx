@@ -12,10 +12,10 @@ export default function KidsHome({ rails }: { rails: Rail[] }) {
   return (
     <main className="kids-home">
       <h1 className="kids-title">What do you want to watch?</h1>
-      {rails.length === 0 && (
+      {!rails.some(r => r.items.length) && (
         <p className="kids-empty">Nothing to watch yet. Ask a grown-up to add some films and shows.</p>
       )}
-      {rails.map(rail => (
+      {rails.filter(r => r.items.length).map(rail => (
         <section key={rail.id} className="kids-rail" aria-label={rail.title}>
           <h2 className="kids-rail-title">{rail.title}</h2>
           <ul className="kids-tiles">
@@ -26,7 +26,8 @@ export default function KidsHome({ rails }: { rails: Rail[] }) {
                   <Link to={item.href ?? detailPath(item)} className="kids-tile">
                     <span className="kids-poster">
                       {item.artwork?.poster
-                        ? <img src={item.artwork.poster} alt="" loading="lazy" />
+                        // A poster-sized copy: the original is often over 1 MB, which left the tiles blank for seconds.
+                        ? <img src={item.artwork.poster.replace('/t/p/original/', '/t/p/w500/')} alt="" loading="lazy" />
                         : <span className="kids-poster-fallback" aria-hidden="true">{item.title.charAt(0)}</span>}
                       {item.watchProgress !== undefined && (
                         <span className="kids-progress" aria-hidden="true"><span style={{ width: `${Math.min(100, item.watchProgress)}%` }} /></span>

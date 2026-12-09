@@ -111,6 +111,8 @@ html.tv .quick-connect-code { font-size: 4rem; }
 
 /* ---- Account ---- */
 .ac-profile { background: var(--color-surface); box-shadow: none; }
+/* "Your profile" sits right above it: without this the two cards touched. */
+.account-page > .settings-section { margin-bottom: var(--spacing-md); }
 .ac-link { min-height: 64px; }
 .ac-link:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }
 @media (max-width: 600px) { .ac-actions { width: 100%; } .ac-actions > * { flex: 1 1 auto; justify-content: center; } }

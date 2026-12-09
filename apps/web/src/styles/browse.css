@@ -141,7 +141,7 @@
   .search-page .result-poster { width: 72px; height: 108px; }
   .browse-library .lib-controls { margin-inline: -0.5rem; padding: 0.5rem; border-radius: 0; }
   /* Header actions on one row: the primary keeps its words, the rest become labelled icon buttons. */
-  .browse-library .lib-actions .btn-label { display: none; }
+  .browse-library .lib-actions .btn:not(:first-child) .btn-label { display: none; }
   .browse-library .lib-actions .btn:not(:first-child) { flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; justify-content: center; }
 }
 

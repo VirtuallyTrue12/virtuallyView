@@ -34,12 +34,14 @@ html.kids .nav-search {
 }
 
 /* Kids home: big poster tiles. */
+/* The same side margins as every other page, so the title lines up with the logo in the top bar. */
 .kids-home {
   box-sizing: border-box;
-  padding: 1.5rem 1rem 3rem;
-  max-width: 88rem;
+  padding: var(--spacing-xl) var(--spacing-xxl) 3rem;
+  max-width: 1600px;
   margin: 0 auto;
 }
+@media (max-width: 900px) { .kids-home { padding-inline: var(--spacing-lg); } }
 
 .kids-title {
   margin: 0 0 1.25rem;

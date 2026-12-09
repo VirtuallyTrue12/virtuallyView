@@ -130,8 +130,9 @@ export default function Account() {
       </section>
 
       <div className="ac-links">
-        <Link className="ac-link" to="/themes"><SvgIcon name="palette" size={20} /><span><strong>Appearance</strong><em>Light, dark and themes</em></span></Link>
-        <Link className="ac-link" to="/requests"><SvgIcon name="list" size={20} /><span><strong>My requests</strong><em>What you asked for</em></span></Link>
+        {/* A Kids profile cannot open these: the links would only bounce to Home. */}
+        {!me.isKid && <Link className="ac-link" to="/themes"><SvgIcon name="palette" size={20} /><span><strong>Appearance</strong><em>Light, dark and themes</em></span></Link>}
+        {!me.isKid && <Link className="ac-link" to="/requests"><SvgIcon name="list" size={20} /><span><strong>My requests</strong><em>What you asked for</em></span></Link>}
         {me.role === 'admin' && <Link className="ac-link" to="/settings?s=people"><SvgIcon name="users" size={20} /><span><strong>Manage people</strong><em>Accounts and age limits</em></span></Link>}
         {me.role === 'admin' && <Link className="ac-link" to="/settings"><SvgIcon name="gear" size={20} /><span><strong>Settings</strong><em>Everything about the server</em></span></Link>}
       </div>

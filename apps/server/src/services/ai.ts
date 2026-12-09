@@ -539,7 +539,7 @@ export class Agent {
     if (!(await this.provider.healthCheck())) {
       return {
         kind: 'error',
-        message: 'That question needs the AI model, which is not installed. An administrator can add it with "docker compose --profile ai up -d". Everyday questions still work: try "what is downloading?" or type "help".'
+        message: 'That question needs the AI model, which is not running. An administrator can start it with "docker compose --profile ai up -d". Everyday questions still work: try "what is downloading?" or type "help".'
       };
     }
 
