@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "virtuallyView",
+  "version": "0.4.0",
+  "identifier": "org.virtuallyview.desktop",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["appimage", "deb", "rpm"],
+    "category": "Video",
+    "shortDescription": "Your virtuallyView server in its own window",
+    "longDescription": "virtuallyView for the desktop: your movies, TV shows and music from your own virtuallyView server, with films playing in mpv at full quality.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": { "depends": ["mpv"] },
+      "rpm": { "depends": ["mpv"] }
+    }
+  }
+}

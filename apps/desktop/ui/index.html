@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>virtuallyView</title>
+  <link rel="stylesheet" href="connect.css">
+</head>
+<body>
+  <main class="card">
+    <img class="logo" src="logo.svg" alt="virtuallyView">
+    <h1 id="heading">Connect to your server</h1>
+    <p id="lead" class="lead">Enter the address of your virtuallyView server, or let the app look for it on your network.</p>
+    <form id="form">
+      <label for="address">Server address</label>
+      <input id="address" name="address" autocomplete="url" spellcheck="false" placeholder="http://192.168.1.10:3000" required>
+      <div class="actions">
+        <button type="submit" class="primary" id="connect">Connect</button>
+        <button type="button" id="find">Find on my network</button>
+      </div>
+    </form>
+    <p id="status" role="status" class="status"></p>
+    <ul id="found" class="found" aria-label="Servers found"></ul>
+    <p class="foot" id="foot"></p>
+  </main>
+  <script src="connect.js"></script>
+</body>
+</html>

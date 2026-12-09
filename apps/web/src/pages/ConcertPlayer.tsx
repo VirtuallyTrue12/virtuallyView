@@ -5,7 +5,7 @@ import { BackButton } from '../components/layout/BackButton';
 import VideoPlayer from '../components/media/VideoPlayer';
 import { useProgressSaver } from '../lib/useProgressSaver';
 import { audioLabels, imageSubtitleLabels } from '../lib/media-info';
-import { inTvApp } from '../lib/perf';
+import { inNativeApp } from '../lib/perf';
 import { TvAppHandoff } from '../components/media/TvAppHandoff';
 
 /** Plays a concert or music video that is filed under an artist. */
@@ -40,7 +40,7 @@ export default function ConcertPlayer() {
   if (!videoId || !ready || resumeStart === null || !title) return <main className="page"><div className="loading-state">Loading player...</div></main>;
 
   // Inside the Android TV app the video plays in the TV's own player instead.
-  if (inTvApp()) {
+  if (inNativeApp()) {
     return (
       <TvAppHandoff
         backTo={`/music/${id ?? ''}`}

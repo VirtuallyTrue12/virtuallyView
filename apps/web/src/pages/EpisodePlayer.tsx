@@ -11,7 +11,7 @@ import { useProgressSaver } from '../lib/useProgressSaver';
 import { audioLabels, imageSubtitleLabels } from '../lib/media-info';
 import SubtitleManager from '../components/media/SubtitleManager';
 import { MediaInfoPanel } from '../components/media/MediaInfoPanel';
-import { inTvApp } from '../lib/perf';
+import { inNativeApp } from '../lib/perf';
 import { TvAppHandoff } from '../components/media/TvAppHandoff';
 
 function EpisodeInfo({ episodeId }: { episodeId: string }) {
@@ -122,7 +122,7 @@ export default function EpisodePlayer() {
   const transcodeAvailable = playback?.transcodingAvailable ?? false;
   const title = current ? `${series?.title ?? ''} · ${code(current)} · ${current.title}` : series?.title;
   // Inside the Android TV app the episode plays in the TV's own player instead.
-  if (inTvApp() && current && shownId) {
+  if (inNativeApp() && current && shownId) {
     return (
       <TvAppHandoff
         backTo={`/series/${id ?? ''}`}

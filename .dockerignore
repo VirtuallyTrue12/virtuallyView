@@ -5,6 +5,8 @@
 !package-lock.json
 !tsconfig.json
 !apps
+# The desktop app is built on its own (apps/desktop), never in the server image.
+apps/desktop
 !packages
 !themes
 !scripts

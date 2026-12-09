@@ -10,7 +10,7 @@ import VideoPlayer from '../components/media/VideoPlayer';
 import type { SubtitleTrack } from '../components/media/PlyrPlayer';
 import { useProgressSaver } from '../lib/useProgressSaver';
 import { audioLabels, imageSubtitleLabels } from '../lib/media-info';
-import { inTvApp } from '../lib/perf';
+import { inNativeApp } from '../lib/perf';
 import { TvAppHandoff } from '../components/media/TvAppHandoff';
 
 export default function Player() {
@@ -85,7 +85,7 @@ export default function Player() {
   }
 
   // Inside the Android TV app the title plays in the TV's own player instead.
-  if (inTvApp()) {
+  if (inNativeApp()) {
     return (
       <TvAppHandoff
         backTo={`/movies/${movie.id}`}

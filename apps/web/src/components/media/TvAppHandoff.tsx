@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackButton } from '../layout/BackButton';
 import { playInTvApp, type TvPlayRequest } from '../../lib/tv-app';
+import { inDesktopApp } from '../../lib/perf';
 
 /**
- * Shown inside the Android TV app in place of the web player: the title starts in the
+ * Shown inside the Android TV app or the desktop app in place of the web player: the title starts in the
  * TV's own player, and this screen waits with a Back button.
  */
 export function TvAppHandoff({ request, backTo, backLabel }: { request: TvPlayRequest; backTo: string; backLabel: string }) {
@@ -29,7 +30,9 @@ export function TvAppHandoff({ request, backTo, backLabel }: { request: TvPlayRe
           <div className="player-intro-content">
             <h1 className="player-intro-title">{error ? 'Could not start it' : 'Playing…'}</h1>
             <p className="player-intro-sub">
-              {error ?? 'It is playing in the TV app. Press Back on the remote to return here when you are done.'}
+              {error ?? (inDesktopApp()
+                ? 'It is playing in its own window. Close that window to come back here.'
+                : 'It is playing in the TV app. Press Back on the remote to return here when you are done.')}
             </p>
           </div>
         </div>

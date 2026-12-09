@@ -7,7 +7,8 @@ import type { SubtitleTrack } from '../components/media/PlyrPlayer';
 
 declare global {
   interface Window {
-    VVNative?: { play(json: string): void };
+    /** The Android TV app's bridge, or the desktop app's (kind 'desktop'), where films play in mpv. */
+    VVNative?: { play(json: string): void; kind?: 'desktop' };
   }
 }
 

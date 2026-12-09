@@ -25,6 +25,12 @@ const tvBrowser = () => /Android TV|BRAVIA|SmartTV|SMART-TV|AFT[A-Z]|Tizen|Web0S
 /** Running inside the virtuallyView Android TV app: video plays in the native player through VVNative. */
 export const inTvApp = (): boolean => /virtuallyViewTV/.test(navigator.userAgent) && typeof window !== 'undefined' && 'VVNative' in window;
 
+/** Running inside the virtuallyView desktop app with mpv: films and episodes play in mpv through VVNative. */
+export const inDesktopApp = (): boolean => typeof window !== 'undefined' && window.VVNative?.kind === 'desktop';
+
+/** Inside either app: video goes to the native player. */
+export const inNativeApp = (): boolean => inTvApp() || inDesktopApp();
+
 function apply(on: boolean) {
   lite = on;
   document.documentElement.classList.toggle('lite', on);
