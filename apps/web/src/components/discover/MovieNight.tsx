@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Dialog } from '../ui/Dialog';
 import { SvgIcon } from '../ui/SvgIcon';
 import { MediaRail } from '../media/MediaRail';
@@ -26,8 +26,12 @@ export function MovieNight({ kind }: { kind: 'movie' | 'series' }) {
     }).catch(err => setError((err as Error).message));
   };
 
+  // The profiles arrive after the dialog opens, so the first one takes the focus when it appears (a remote starts there).
+  const focusFirst = useCallback((el: HTMLButtonElement | null) => el?.focus({ preventScroll: true }), []);
+
   const toggle = (id: string) => setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]));
   const go = () => {
+    if (busy) return;
     setBusy(true);
     setError(null);
     api.movieNight(kind, picked).then(setNight).catch(err => setError((err as Error).message)).finally(() => setBusy(false));
@@ -43,13 +47,13 @@ export function MovieNight({ kind }: { kind: 'movie' | 'series' }) {
           <p className="mn-help">Who is watching? Titles are picked so everyone is happy, not just one person. Kids profiles only get titles that suit them.</p>
           <div className="mn-people" role="group" aria-label="Profiles watching">
             {(profiles ?? []).map((p, i) => (
-              <button key={p.id} type="button" className="mn-person" aria-pressed={picked.includes(p.id)} onClick={() => toggle(p.id)} {...(i === 0 ? { 'data-autofocus': true } : {})}>
+              <button key={p.id} type="button" className="mn-person" aria-pressed={picked.includes(p.id)} onClick={() => toggle(p.id)} {...(i === 0 ? { ref: focusFirst, 'data-autofocus': true } : {})}>
                 <ProfileBadge name={p.name} avatar={p.avatar} size="large" />
                 <span>{p.name}</span>
               </button>
             ))}
           </div>
-          <button type="button" className="btn btn-primary" onClick={go} disabled={picked.length < 2 || busy}>{busy ? 'Picking…' : 'Show picks'}</button>
+          <button type="button" className="btn btn-primary" onClick={go} disabled={picked.length < 2} aria-busy={busy}>{busy ? 'Picking…' : 'Show picks'}</button>
           {picked.length < 2 && <p className="mn-help">Pick at least two profiles.</p>}
           {error && <p role="alert">{error}</p>}
           {night?.notice && <p className="discover-notice" role="status">{night.notice}</p>}

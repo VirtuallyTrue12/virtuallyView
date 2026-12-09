@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Routes, Route, Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Routes, Route, Link, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { MobileTabs } from './components/layout/MobileTabs';
 import { UpdateBanner } from './components/layout/UpdateBanner';
 import { Navigation } from './components/layout/Navigation';
@@ -88,8 +88,11 @@ export default function App() {
       setAuthLoading(false);
     }
   };
+  const navType = useNavigationType();
+  // A new page opens at its top: the router kept the last page's scroll, so a title opened from far down a list
+  // showed its trailer instead of its title (and on a TV the focused button was off the screen). Back is the browser's.
   // Remote: after a page change, focus must not be left on nothing.
-  useEffect(() => { settleFocus(); }, [pathname]);
+  useEffect(() => { if (navType !== 'POP') window.scrollTo(0, 0); settleFocus(); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const tip = accelerationTip(); if (tip) window.setTimeout(() => toast(tip, { tone: 'info', ms: 15000 }), 3000); }, []);
   useEffect(() => {
     void loadAuth();

@@ -107,7 +107,8 @@ export function NotificationBell() {
   useEffect(() => {
     if (!open) return;
     const down = (e: MouseEvent | TouchEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    // Focus goes back to the bell once the panel is gone (while it is open, the remote keeps focus inside it).
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); window.setTimeout(() => ref.current?.querySelector<HTMLElement>('.nb-button')?.focus(), 0); } };
     document.addEventListener('mousedown', down);
     document.addEventListener('touchstart', down);
     window.addEventListener('keydown', key);
@@ -131,10 +132,12 @@ export function NotificationBell() {
 
   const label = [unread ? `${unread} new` : '', active ? `${active} in progress` : ''].filter(Boolean).join(', ');
 
-  const Notice = ({ n }: { n: AppNotification }) => {
+  // A plain function, not a component made inside this one: that was a new component on every poll, so the rows were
+  // rebuilt every few seconds and a keyboard or remote lost its place in the list.
+  const notice = (n: AppNotification) => {
     const tone = toneOf(n);
     return (
-      <li>
+      <li key={n.id}>
         <button type="button" className={`nb-row${n.read ? '' : ' is-unread'}`} onClick={() => void openNotice(n)}>
           <span className={`nb-icon nb-icon--${tone}`}><Glyph name={tone === 'ok' ? 'check' : tone === 'err' ? 'alert' : n.type === 'ai.digest' ? 'spark' : 'info'} /></span>
           <span className="nb-text">
@@ -154,7 +157,8 @@ export function NotificationBell() {
         {unread > 0 && <span className="nb-count">{unread > 9 ? '9+' : unread}</span>}
       </button>
       {open && (
-        <div className="nb-panel" role="dialog" aria-label="Notifications">
+        // Modal for the TV remote: the arrows stay in the panel and Back closes it instead of leaving the page.
+        <div className="nb-panel" role="dialog" aria-modal="true" aria-label="Notifications">
           <div className="nb-head">
             <strong>Notifications</strong>
             {unread > 0 && <button type="button" className="nb-link" onClick={markAll}>Mark all read</button>}
@@ -206,13 +210,13 @@ export function NotificationBell() {
           {fresh.length > 0 && (
             <section className="nb-section">
               <h3 className="nb-section-title">New</h3>
-              <ul>{fresh.map(n => <Notice key={n.id} n={n} />)}</ul>
+              <ul>{fresh.map(notice)}</ul>
             </section>
           )}
           {earlier.length > 0 && (
             <section className="nb-section">
               <h3 className="nb-section-title">Earlier</h3>
-              <ul>{earlier.slice(0, 12).map(n => <Notice key={n.id} n={n} />)}</ul>
+              <ul>{earlier.slice(0, 12).map(notice)}</ul>
             </section>
           )}
           {items.length === 0 && active === 0 && (

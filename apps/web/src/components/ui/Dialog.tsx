@@ -10,6 +10,10 @@ import { SvgIcon } from './SvgIcon';
 export function Dialog({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
   const panel = useRef<HTMLDivElement>(null);
   const returnTo = useRef<Element | null>(null);
+  // Callers pass a new onClose every render; depending on it re-ran the effect on every poll of the page behind,
+  // which threw focus back to the dialog's first control (or out to the page) every few seconds.
+  const close = useRef(onClose);
+  close.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -17,7 +21,7 @@ export function Dialog({ open, onClose, title, children, wide }: { open: boolean
     // A dialog can name its main button (data-autofocus), so a TV remote can press it straight away.
     (panel.current?.querySelector<HTMLElement>('[data-autofocus]') ?? panel.current)?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+      if (e.key === 'Escape') { e.stopPropagation(); close.current(); }
       if (e.key === 'Tab' && panel.current) {
         const items = [...panel.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')].filter(el => el.offsetParent !== null);
         if (items.length === 0) return;
@@ -34,7 +38,7 @@ export function Dialog({ open, onClose, title, children, wide }: { open: boolean
       document.body.style.overflow = scroll;
       if (returnTo.current instanceof HTMLElement) returnTo.current.focus({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return createPortal(

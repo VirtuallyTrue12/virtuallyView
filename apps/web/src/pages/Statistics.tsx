@@ -1,24 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, type MediaItem, type DownloadItem, type RequestItem, type StorageReport } from '../lib/api';
 import { Link } from 'react-router-dom';
 import { PageHeader, Section, StatTile } from '../components/ui/Page';
 import { SvgIcon } from '../components/ui/SvgIcon';
-
-function uniqueCompleted(downloads: DownloadItem[]): DownloadItem[] {
-  // One movie can be reported as a completed transfer by qBittorrent AND as a
-  // completed manager row by Radarr/Sonarr, so the same title shows up 2-3
-  // times. Deduplicate against the strongest identity we have (mediaId, then
-  // normalized title + year) so "1 downloaded movie" never reads as "3".
-  const seen = new Set<string>();
-  const unique: DownloadItem[] = [];
-  for (const d of downloads) {
-    const key = d.mediaId ?? `${(d.title ?? '').trim().toLowerCase()}::${d.year ?? ''}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    unique.push(d);
-  }
-  return unique;
-}
 
 function formatSize(gb: number): string {
   if (!Number.isFinite(gb) || gb <= 0) return '0 GB';
@@ -80,11 +64,12 @@ export default function Statistics() {
   const availableSeries = series.filter(s => s.status === 'available').length;
   const totalArtists = artists.length;
 
-  const unique = useMemo(() => uniqueCompleted(downloads), [downloads]);
-  const activeDownloads = unique.filter(d => d.status === 'downloading' || d.status === 'importing').length;
-  // A completed transfer whose title is already in the library is the same
-  // movie shown twice, not a second download. Only count completed items that
-  // have not been imported into the library yet.
+  // The same rows as the Downloads page (the server already merges what a downloader and a media app both report).
+  // De-duplicating them again by title id here folded every album of an artist into one, and hid a running download
+  // whenever an older copy of the same film had finished.
+  const activeDownloads = downloads.filter(d => d.status === 'downloading' || d.status === 'importing').length;
+  // A finished transfer is filed once its title is in the library; one with no title id is matched by name.
+  const filedIds = new Set([...movies, ...series, ...artists].filter(m => m.status === 'available').map(m => m.id));
   const libraryTitles = new Set(
     [
       ...movies.map(m => m.title.trim().toLowerCase()),
@@ -93,17 +78,15 @@ export default function Statistics() {
       ...artistTitles.map(t => t.trim().toLowerCase())
     ]
   );
-  const completedDownloads = unique.filter(d => {
-    if (d.status !== 'completed') return false;
-    return !libraryTitles.has((d.title ?? '').trim().toLowerCase());
-  }).length;
+  const filed = (d: DownloadItem) => d.status === 'completed' && (d.mediaId ? filedIds.has(d.mediaId) : libraryTitles.has((d.title ?? '').trim().toLowerCase()));
+  const completedDownloads = downloads.filter(d => d.status === 'completed' && !filed(d)).length;
 
   const pendingRequests = requests.filter(r => ['pending', 'searching', 'downloading', 'importing'].includes(r.status)).length;
   const availableRequests = requests.filter(r => r.status === 'available').length;
 
-  // Size is normalized per queue row; report it only per unique item.
-  const totalStorage = unique.reduce((sum, d) => {
-    if (!d.size) return sum;
+  // What is still on its way, not finished files the downloader keeps sharing.
+  const totalStorage = downloads.reduce((sum, d) => {
+    if (!d.size || d.status === 'completed') return sum;
     const gb = parseFloat(d.size.replace(/[^0-9.]/g, ''));
     return sum + (isNaN(gb) ? 0 : gb);
   }, 0);
@@ -173,23 +156,19 @@ export default function Statistics() {
       </Section>
 
       <details className="settings-section st-details">
-        <summary><span>Downloads in detail</span><span className="ui-badge">{unique.length}</span></summary>
-        {unique.length === 0 ? <p className="ui-help">No downloads are running right now.</p> : (
+        <summary><span>Downloads in detail</span><span className="ui-badge">{downloads.length}</span></summary>
+        {downloads.length === 0 ? <p className="ui-help">No downloads are running right now.</p> : (
           <ul className="stats-list">
-            {unique.map(d => {
-              const inLibrary = libraryTitles.has((d.title ?? '').trim().toLowerCase());
-              return (
-                <li key={d.id}>
-                  <span className="stats-list-title">{d.title}</span>
-                  <span className="stats-list-status">{inLibrary && d.status === 'completed' ? 'in library' : d.status}</span>
-                  <span className="stats-list-progress">{d.progress}%</span>
-                  {d.size && <span className="stats-list-size">{d.size}</span>}
-                </li>
-              );
-            })}
+            {downloads.map(d => (
+              <li key={d.id}>
+                <span className="stats-list-title">{d.title}</span>
+                <span className="stats-list-status">{filed(d) ? 'in library' : d.status}</span>
+                <span className="stats-list-progress">{d.progress}%</span>
+                {d.size && <span className="stats-list-size">{d.size}</span>}
+              </li>
+            ))}
           </ul>
         )}
-        {downloads.length !== unique.length && <p className="ui-help">{downloads.length - unique.length} duplicate report{downloads.length - unique.length === 1 ? '' : 's'} from download clients were merged into one.</p>}
       </details>
     </main>
   );

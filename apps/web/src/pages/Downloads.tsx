@@ -225,7 +225,7 @@ function DownloadRow({ item, entry, busy, onPause, onResume, onRemove, onDeleteF
       </div>
       <div className="dl-main">
         <div className="rq-title-row">
-          <h3 className="rq-title" title={item.rawTitle && item.rawTitle !== item.title ? item.rawTitle : undefined}>{item.title}{item.year ? <span className="rq-year"> {item.year}</span> : null}</h3>
+          <h3 className="rq-title" title={item.rawTitle && item.rawTitle !== item.title ? item.rawTitle : undefined}>{item.title}{item.year && !item.title.includes(String(item.year)) ? <span className="rq-year"> {item.year}</span> : null}</h3>
           <Pill tone={pill.tone}>{pill.label}</Pill>
           {item.qualityLabel && <span className="dl-tag">{item.qualityLabel}</span>}
         </div>

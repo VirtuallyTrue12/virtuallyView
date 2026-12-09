@@ -41,11 +41,12 @@ export function nearestInDirection<T>(from: Box, candidates: Candidate<T>[], dir
   return best;
 }
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 // Links and buttons marked tabindex=-1 are duplicates of another control (a card's title link): not remote stops.
 // The row scroll arrows are skipped too: focus already scrolls a row as the remote moves along it.
 const SKIP = '[tabindex="-1"], .sr-arrow';
-const TEXT_ENTRY = 'input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="password"], input[type="number"], input[type="tel"], textarea, select, [contenteditable="true"]';
+// Not select: Left and Right silently changed its value instead of moving on, and Back could never leave it.
+const TEXT_ENTRY = 'input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="password"], input[type="number"], input[type="tel"], textarea, [contenteditable="true"]';
 
 const isTv = () => document.documentElement.classList.contains('tv');
 const ownZone = (el: Element | null) => el?.closest('[data-dpad="own"]') ?? null;
@@ -178,6 +179,8 @@ function onKeyDown(e: KeyboardEvent) {
   }
   // Areas with their own arrow keys (the video player, carousels that handle them) keep them while focus is in them.
   if (ownZone(active)) return;
+  // A slider takes Left and Right to change its value; Up and Down still move on.
+  if (active?.matches('input[type="range"]') && (dir === 'left' || dir === 'right')) return;
   if (!active || active === document.body) {
     // A page-level area with its own keys (the video player) takes them; a small one in a pinned bar (the music
     // bar's seek slider) or an open menu must not swallow the first press on every other page.

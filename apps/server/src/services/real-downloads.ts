@@ -43,6 +43,9 @@ export function normalizeStatus(source: Source, status: string, progress: number
   if (['importing', 'imported', 'postprocessing', 'unpacking', 'verifying', 'moving'].includes(value)) return 'importing';
   if (value === 'completed' || (source === 'qbittorrent' && progress >= 100)) return 'completed';
   if (['queued', 'queueddl', 'queuedup'].includes(value)) return 'queued';
+  // qBittorrent's own "stalled" with not one byte yet: nobody is sharing it (what Radarr calls "stalled with no
+  // connections"). Shown as downloading, a torrent the media apps no longer track sat at 0% for ever, unnoticed.
+  if (source === 'qbittorrent' && value === 'stalleddl' && progress === 0) return 'stalled';
   if (['downloading', 'stalleddl', 'metadl', 'forceddl', 'allocating'].includes(value)) return 'downloading';
   return 'unknown';
 }

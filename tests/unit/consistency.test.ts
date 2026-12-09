@@ -11,6 +11,9 @@ describe('Downloads and Requests describe a download the same way', () => {
     expect(normalizeStatus('radarr', 'warning', 0, 'Sample file')).toBe('failed');
     expect(normalizeStatus('lidarr', 'warning', 100, 'stalled')).toBe('failed');
     expect(normalizeStatus('qbittorrent', 'stalledDL', 40)).toBe('downloading'); // slow, not dead
+    // Not one byte and nobody sharing it: a torrent no media app tracks any more used to read "Downloading 0%" for ever.
+    expect(normalizeStatus('qbittorrent', 'stalledDL', 0)).toBe('stalled');
+    expect(normalizeStatus('qbittorrent', 'metaDL', 0)).toBe('downloading');
   });
 
   test('the client\'s label says what a torrent is', () => {

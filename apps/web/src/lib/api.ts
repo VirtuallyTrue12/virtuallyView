@@ -1227,6 +1227,8 @@ export interface ActivityEvent {
   status: string;
   humanReadable: string;
   technicalDetails?: Record<string, unknown>;
+  /** Where the event opens (notifications have one). */
+  link?: string;
 }
 
 export interface AiActionRecord {

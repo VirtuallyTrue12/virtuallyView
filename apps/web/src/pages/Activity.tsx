@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, type ActivityEvent } from '../lib/api';
 import { BackButton } from '../components/layout/BackButton';
+import { humanName } from '../lib/integration-names';
 
 export default function Activity() {
   const [events, setEvents] = useState<ActivityEvent[]>([]);
@@ -30,9 +32,9 @@ export default function Activity() {
           <div className="activity-row" key={e.id}>
             <span className={`integration-dot${e.status === 'ok' || e.status === 'available' ? ' integration-dot--online' : ''}`} />
             <div className="activity-body">
-              <span className="activity-text">{e.humanReadable}</span>
+              {e.link ? <Link className="activity-text" to={e.link}>{e.humanReadable}</Link> : <span className="activity-text">{e.humanReadable}</span>}
               <span className="activity-meta">
-                {new Date(e.timestamp).toLocaleString()} · {e.service}
+                {new Date(e.timestamp).toLocaleString()} · {humanName(e.service)}
                 {e.technicalDetails && (
                   <button
                     type="button"

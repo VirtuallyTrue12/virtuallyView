@@ -20,12 +20,14 @@ export function MoreMenu({ label = 'More options', children }: { label?: string;
     const t = trigger.current, m = menu.current;
     if (!t || !m || phone()) return;
     const r = t.getBoundingClientRect();
-    const w = m.offsetWidth, h = m.offsetHeight;
+    // A TV zooms the page: the rects are on-screen pixels, but the menu's top and left are zoomed again.
+    const zoom = Number(getComputedStyle(document.body).zoom) || 1;
+    const w = m.offsetWidth * zoom, h = m.offsetHeight * zoom;
     const below = window.innerHeight - r.bottom, above = r.top;
     const up = below < h + 16 && above > below;
     const left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
     const top = up ? Math.max(8, r.top - h - 8) : Math.min(r.bottom + 8, window.innerHeight - h - 8);
-    setPlace({ top, left, origin: `${up ? 'bottom' : 'top'} right` });
+    setPlace({ top: top / zoom, left: left / zoom, origin: `${up ? 'bottom' : 'top'} right` });
   }, []);
 
   useLayoutEffect(() => { if (open) reposition(); else setPlace(null); }, [open, reposition]);

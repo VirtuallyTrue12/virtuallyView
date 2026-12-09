@@ -178,9 +178,10 @@ export default function DiscoverDetails() {
 
               <div className="hero-actions">
                 {item.request ? (
-                  <button className="btn btn-primary btn-lg" type="button" disabled aria-label={`Requested: ${item.request.status}`}>
+                  // A link, not a greyed-out button: the status pill could not be read on it, and a TV remote could not land on it.
+                  <Link className="btn btn-secondary btn-lg" to="/requests" aria-label={`Requested: ${item.request.status}. Open Requests`}>
                     <SvgIcon name="check" size={18} /> Requested <StatusPill status={item.request.status} />
-                  </button>
+                  </Link>
                 ) : (
                   <>
                     <QualitySelect mediaType={item.kind} value={quality} onChange={setQuality} compact />

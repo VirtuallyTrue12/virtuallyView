@@ -3020,8 +3020,13 @@ describe('Discover (mocked APIs)', () => {
       await dialog.getByRole('button', { name: 'Asha' }).waitFor();
       expect(await dialog.getByRole('button', { name: 'Asha' }).getAttribute('aria-pressed')).toBe('true');
       expect(await dialog.getByRole('button', { name: 'Show picks' }).isDisabled()).toBe(true);
+      // The profiles arrive after the dialog opens; the first still takes the focus, so a remote starts there.
+      expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('AAsha');
       await dialog.getByRole('button', { name: 'Ravi' }).click();
-      await dialog.getByRole('button', { name: 'Show picks' }).click();
+      await dialog.getByRole('button', { name: 'Show picks' }).focus();
+      await page.keyboard.press('Enter');
+      // The button stays focusable while it works, so the remote is not dropped onto nothing.
+      expect(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null)).toBe(true);
       await dialog.getByRole('heading', { name: 'In your library' }).waitFor();
       await dialog.getByRole('heading', { name: 'To request' }).waitFor();
       await dialog.getByText('Great for Asha and Ravi').waitFor();
@@ -3131,7 +3136,8 @@ describe('Discover (mocked APIs)', () => {
     await page.getByRole('heading', { name: 'Heat', level: 1 }).waitFor();
     await page.getByRole('heading', { name: 'Trailer' }).waitFor();
     await page.getByRole('button', { name: 'Request', exact: true }).click();
-    await page.getByRole('button', { name: /^Requested/ }).waitFor();
+    // Requested reads as a link to Requests (a greyed-out button hid its status and a remote could not reach it).
+    expect(await page.getByRole('link', { name: /^Requested: searching/ }).getAttribute('href')).toBe('/requests');
     expect(requests).toEqual([{ title: 'Heat', mediaType: 'movie', selectedProviderId: '949' }]);
   });
 
@@ -3263,5 +3269,167 @@ describe('Discover (mocked APIs)', () => {
     await page.goto(base + '/discover');
     await page.waitForURL(url => new URL(url).pathname === '/');
     expect(await page.locator('.nav').getByText('Discover', { exact: true }).count()).toBe(0);
+  });
+});
+
+describe('walkthrough of Discover, downloads, statistics and the bell', () => {
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  const tv = (zoom?: number) => page.evaluate(z => {
+    document.documentElement.classList.add('tv');
+    if (z) document.documentElement.style.setProperty('--tv-zoom', String(z));
+  }, zoom);
+  const offTv = () => page.evaluate(() => { document.documentElement.classList.remove('tv'); document.documentElement.style.removeProperty('--tv-zoom'); });
+  const focused = () => page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return el?.getAttribute('aria-label') ?? el?.textContent?.trim() ?? ''; });
+  const row = (id: string, title: string, status: string, mediaId: string, extra: Record<string, unknown> = {}) => ({
+    id: `queue-qbittorrent-${id}`, title, status, progress: status === 'completed' ? 100 : 12, mediaId, mediaType: mediaId.startsWith('lidarr') ? 'artist' : 'movie',
+    sourceClient: 'qbittorrent', reportedBy: ['qbittorrent'], actions: ['pause', 'resume', 'remove', 'delete-files'], size: '0.9 GB', ...extra
+  });
+  const downloads = [
+    row('a', 'Real Steel 2011', 'completed', 'radarr-52', { year: 2011 }),
+    row('b', 'Boom (2003) Hindi', 'completed', 'radarr-64', { year: 2003 }),
+    row('c', 'Boom 2003 Hindi', 'downloading', 'radarr-64', { year: 2003 }),
+    row('d', 'Juice WRLD - Legends Never Die (2020)', 'completed', 'lidarr-1'),
+    row('e', 'Juice WRLD - Fighting Demons (2021)', 'completed', 'lidarr-1')
+  ];
+
+  afterEach(async () => {
+    await offTv().catch(() => undefined);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
+  it('Statistics counts the same downloads as the Downloads page, and only unfiled ones as waiting', async () => {
+    await page.route(/\/api\/downloads(\?.*)?$/, r => r.fulfill(json(downloads)));
+    await page.route('**/api/movies', r => r.fulfill(json([{ id: 'radarr-52', title: 'Real Steel', status: 'available' }, { id: 'radarr-64', title: 'Boom', status: 'missing' }])));
+    await page.route('**/api/series', r => r.fulfill(json([])));
+    await page.route('**/api/artists', r => r.fulfill(json([{ id: 'lidarr-1', title: 'Juice WRLD', status: 'available' }])));
+    await page.route('**/api/artists/lidarr-1/albums', r => r.fulfill(json({ artistId: 'lidarr-1', albums: [{ title: 'Legends Never Die' }, { title: 'Fighting Demons' }] })));
+    await page.route(/\/api\/requests(\?.*)?$/, r => r.fulfill(json({ items: [], total: 0 })));
+    await page.route('**/api/system/storage', r => r.fulfill(json({ roots: [], mediaBytes: 0, mediaFiles: 0, disk: null, truncated: false, computedAt: new Date().toISOString() })));
+    await page.goto(base + '/statistics');
+    const tile = page.locator('.ui-stat', { hasText: 'Downloading' });
+    // Before: the running Boom was folded into its finished copy (0 downloading) and every album but one vanished.
+    await tile.getByText('1 waiting to file').waitFor();
+    expect(await tile.locator('.ui-stat-value').textContent()).toBe('1');
+    expect(await page.locator('.st-details .ui-badge').textContent()).toBe('5');
+    // Only what is still on its way counts as "in transfers".
+    expect(await page.getByText('0.9 GB in transfers right now.').count()).toBe(1);
+    // The Downloads page does not repeat a year the name already carries.
+    await page.goto(base + '/downloads');
+    await page.getByRole('radio', { name: /^All/ }).click();
+    expect(await page.getByRole('heading', { name: 'Real Steel 2011', exact: true }).textContent()).toBe('Real Steel 2011');
+  });
+
+  it('a dialog keeps the focus while the page behind it polls', async () => {
+    await page.route(/\/api\/downloads(\?.*)?$/, r => r.fulfill(json([downloads[0]])));
+    await page.goto(base + '/downloads');
+    await page.getByRole('button', { name: 'More for Real Steel 2011' }).click();
+    await page.getByRole('menuitem', { name: /Delete files too/ }).click();
+    await page.getByRole('button', { name: 'Cancel' }).focus();
+    // The page polls every 4 seconds; each poll used to throw the focus back to the dialog itself.
+    await page.waitForRequest(/\/api\/downloads$/, { timeout: 10_000 });
+    await page.waitForTimeout(300);
+    expect(await focused()).toBe('Cancel');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+  });
+
+  it('on a TV, a three-dots menu opens on the screen even though the page is zoomed', async () => {
+    await page.route(/\/api\/downloads(\?.*)?$/, r => r.fulfill(json([downloads[0]])));
+    await page.goto(base + '/downloads');
+    await page.getByRole('button', { name: 'More for Real Steel 2011' }).waitFor();
+    await tv(1.5);
+    const more = page.getByRole('button', { name: 'More for Real Steel 2011' });
+    await more.scrollIntoViewIfNeeded();
+    const trigger = (await more.boundingBox())!;
+    await more.click();
+    const menu = page.locator('body > .more-menu');
+    await menu.getByRole('menuitem', { name: /Remove from list/ }).waitFor();
+    const box = (await menu.boundingBox())!;
+    const view = page.viewportSize()!;
+    expect(box.x + box.width).toBeLessThanOrEqual(view.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(view.height);
+    // Right under (or over) its button, not one and a half times as far.
+    expect(Math.abs(box.x + box.width - (trigger.x + trigger.width))).toBeLessThan(16);
+    await page.keyboard.press('Escape');
+  });
+
+  it('on a TV, Left and Right leave a quality list, Back leaves the page, and sliders move with Left and Right', async () => {
+    await page.route('**/api/discover/movie/949', r => r.fulfill(json({ id: 'movie:949', kind: 'movie', title: 'Heat', year: 1995, genres: [], providerId: '949', hidden: false })));
+    await page.route('**/api/discover/movie/949/trailer', r => r.fulfill(json({ youtubeId: null })));
+    await page.route('**/api/quality-profiles**', r => r.fulfill(json({ profiles: [{ id: 1, name: 'Any' }, { id: 4, name: 'HD-1080p' }], defaultName: 'HD-1080p' })));
+    await page.goto(base + '/requests');
+    await page.goto(base + '/discover/movie/949');
+    await tv();
+    const quality = page.getByRole('combobox', { name: 'Download quality' });
+    await quality.focus();
+    await page.keyboard.press('ArrowRight');
+    // Before: Right picked the next quality ("Any") and the focus stayed on the list.
+    expect(await quality.inputValue()).toBe('');
+    expect(await focused()).toBe('Request');
+    await quality.focus();
+    await page.keyboard.press('Escape');
+    await page.waitForURL(url => new URL(url).pathname === '/requests');
+
+    await page.route('**/api/taste-tuning', r => r.fulfill(json(r.request().method() === 'GET' ? { era: 0, region: 0, gems: 0 } : r.request().postDataJSON())));
+    await page.goto(base + '/account');
+    await tv();
+    const era = page.getByRole('slider', { name: 'Newer or classics' });
+    await era.focus();
+    await page.keyboard.press('ArrowRight');
+    expect(await era.inputValue()).toBe('0.05');
+    expect(await focused()).toBe('Newer or classics');
+    await page.keyboard.press('ArrowDown');
+    expect(await focused()).toBe('Languages');
+  });
+
+  it('on a TV, the bell keeps the remote inside its panel and Back closes it without leaving the page', async () => {
+    const now = new Date().toISOString();
+    await page.route('**/api/notifications', r => r.fulfill(json({ unread: 2, items: [
+      { id: 2, type: 'storage.low', title: 'Low disk space: 4.7 GB free', body: '', link: '/settings?s=storage', createdAt: now, read: false },
+      { id: 1, type: 'user.signup', title: 'Asha created an account', body: '', link: '/settings?cat=users', createdAt: now, read: false }
+    ] })));
+    await page.goto(base + '/requests');
+    await page.goto(base + '/downloads');
+    await tv();
+    await page.locator('.nb-button').focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.nb-panel').waitFor();
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+    expect(await page.evaluate(() => !!document.activeElement?.closest('.nb-panel'))).toBe(true);
+    // A poll redraws the list; the remote keeps its place (the rows used to be rebuilt, dropping the focus to nothing).
+    const before = await focused();
+    await Promise.all([page.waitForRequest('**/api/notifications'), page.evaluate(() => window.dispatchEvent(new Event('vv-refresh')))]);
+    await page.waitForTimeout(200);
+    expect(await focused()).toBe(before);
+    await page.keyboard.press('Escape');
+    await page.locator('.nb-panel').waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.classList.contains('nb-button'));
+    expect(new URL(page.url()).pathname).toBe('/downloads');
+  });
+
+  it('a title opens at its top, not where the list was scrolled to, and All activity lists the notices with their links', async () => {
+    const now = new Date().toISOString();
+    const card = (n: number) => ({ id: `movie:${900 + n}`, type: 'movie', title: `Film ${n}`, year: 2000, artwork: {}, reason: 'Popular now', href: '/discover/movie/949' });
+    await page.route('**/api/discover/movie', r => r.fulfill(json({ rows: Array.from({ length: 8 }, (_, i) => ({ id: `row${i}`, title: `Row ${i}`, kind: 'popular', items: [card(i * 2), card(i * 2 + 1)] })) })));
+    await page.route('**/api/discover/movie/949', r => r.fulfill(json({ id: 'movie:949', kind: 'movie', title: 'Heat', year: 1995, overview: 'A crew of thieves.', genres: [], providerId: '949', youtubeId: 'abcdefghijk', hidden: false })));
+    await page.route(/youtube|ytimg/, r => r.abort());
+    await page.goto(base + '/discover');
+    await page.getByRole('link', { name: 'View Film 0' }).waitFor();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.getByRole('link', { name: 'View Film 15' }).waitFor();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+    // Before: the title page opened where the list had been scrolled to, on its trailer rather than its title.
+    await page.getByRole('link', { name: 'View Film 15' }).click();
+    await page.getByRole('heading', { name: 'Heat', level: 1 }).waitFor();
+    await page.getByRole('heading', { name: 'Trailer' }).waitFor();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    await page.route('**/api/activity', r => r.fulfill(json([
+      { id: 'notice-2', timestamp: now, service: 'notification', type: 'storage.low', status: 'info', humanReadable: 'Low disk space: 4.7 GB free', link: '/settings?s=storage' },
+      { id: 'request-r1', timestamp: now, service: 'radarr', type: 'request', status: 'failed', humanReadable: 'Request 1 could not be added' }
+    ])));
+    await page.goto(base + '/activity');
+    expect(await page.getByRole('link', { name: 'Low disk space: 4.7 GB free' }).getAttribute('href')).toBe('/settings?s=storage');
+    // A service reads as what it is for, not its program name.
+    await page.getByText(/· Movies/).waitFor();
   });
 });

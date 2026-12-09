@@ -1087,6 +1087,11 @@ describe('e2e: server settings + system', () => {
     const activity = await req('GET', '/api/activity');
     expect(activity.status).toBe(200);
     expect(Array.isArray(activity.json)).toBe(true);
+    // The bell's "All activity" leads here, so its notices are listed too, each with where it opens.
+    const notices = await req('GET', '/api/notifications?limit=100');
+    const listed = (activity.json as Array<{ id: string; link?: string }>).filter(e => e.id.startsWith('notice-'));
+    expect(listed.map(e => e.id)).toEqual((notices.json as { items: Array<{ id: number }> }).items.map(n => `notice-${n.id}`));
+    expect(listed.every(e => typeof e.link === 'string' && e.link.startsWith('/'))).toBe(true);
   }, 40_000);
 });
 
