@@ -8,18 +8,19 @@
 </head>
 <body>
   <main class="card">
+    <button type="button" id="back" class="backlink" hidden></button>
     <img class="logo" src="logo.svg" alt="virtuallyView">
     <h1 id="heading">Connect to your server</h1>
     <p id="lead" class="lead">Enter the address of your virtuallyView server, or let the app look for it on your network.</p>
-    <form id="form">
+    <form id="form" novalidate>
       <label for="address">Server address</label>
-      <input id="address" name="address" autocomplete="url" spellcheck="false" placeholder="http://192.168.1.10:3000" required>
+      <input id="address" name="address" autocomplete="url" spellcheck="false" autocapitalize="off" placeholder="http://192.168.1.10:3000" aria-describedby="status">
       <div class="actions">
         <button type="submit" class="primary" id="connect">Connect</button>
         <button type="button" id="find">Find on my network</button>
       </div>
     </form>
-    <p id="status" role="status" class="status"></p>
+    <p id="status" role="status" aria-live="polite" class="status"></p>
     <ul id="found" class="found" aria-label="Servers found"></ul>
     <p class="foot" id="foot"></p>
   </main>
