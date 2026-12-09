@@ -8,8 +8,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { chromium, type Browser, type BrowserContext, type Page, type Route } from 'playwright';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeZip } from '../unit/fixtures/books-zip.js';
 
 const root = process.cwd();
@@ -2465,6 +2465,196 @@ describe('remote control in TV mode', () => {
     await page.keyboard.press('Escape');
     await page.evaluate(() => document.documentElement.classList.remove('tv'));
     await page.unroute('**/api/movies/radarr-777');
+  });
+});
+
+describe('films, the player and the remote (video walkthrough, mocked APIs)', () => {
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  const video = readFileSync(resolve(root, 'tests/browser/fixtures/tiny-20s.webm'));
+  const serveVideo = (r: Route) => {
+    const m = /bytes=(\d+)-(\d*)/.exec(r.request().headers()['range'] ?? '');
+    const start = m ? Number(m[1]) : 0, end = m?.[2] ? Number(m[2]) : video.length - 1;
+    return r.fulfill({ status: m ? 206 : 200, contentType: 'video/webm', headers: { 'Accept-Ranges': 'bytes', ...(m ? { 'Content-Range': `bytes ${start}-${end}/${video.length}` } : {}) }, body: video.subarray(start, end + 1) });
+  };
+  const subs = [{ src: '/walk-subs/en.vtt', label: 'English', srclang: 'en' }];
+  // A film whose file plays here as it is (unless `info` says otherwise). The catch-all for the file goes in first:
+  // Playwright tries the newest route first.
+  const mockFilm = async (id: string, info: Record<string, unknown> = {}, subtitles: unknown[] = []) => {
+    await page.route(`**/api/stream/${id}/**`, serveVideo);
+    await page.route(`**/api/stream/${id}`, serveVideo);
+    await page.route(`**/api/movies/${id}`, r => r.fulfill(json({ id, title: 'Walk Film', status: 'available', streamUrl: `/api/stream/${id}` })));
+    await page.route(`**/api/stream/${id}/info**`, r => r.fulfill(json({ playable: true, transcodingAvailable: true, durationSeconds: 20, container: 'webm', videoCodec: 'vp9', audioCodec: 'opus', width: 1920, height: 1080, reason: null, ...info })));
+    await page.route(`**/api/progress/movie/${id}`, r => r.fulfill(json({ percent: 0, positionSeconds: 0 })));
+    await page.route(`**/api/stream/${id}/subtitles`, r => r.fulfill(json({ subtitles })));
+    await page.route(`**/api/stream/${id}/trickplay`, r => r.fulfill(json({ state: 'unavailable' })));
+    await page.route('**/walk-subs/**', r => r.fulfill({ status: 200, contentType: 'text/vtt', body: 'WEBVTT\n\n' }));
+  };
+  const src = () => page.evaluate(() => document.querySelector('.vp video')?.getAttribute('src'));
+  const showing = () => page.evaluate(() => [...document.querySelector('video')!.textTracks].filter(t => t.mode === 'showing').map(t => t.label));
+  beforeEach(async () => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
+  afterEach(async () => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
+
+  it('a film page previews only a file this browser plays as it is, loads none of it before Play, and names the file like the player', async () => {
+    const fetched: string[] = [];
+    const onRequest = (r: { url(): string }) => { if (/^\/api\/stream\/radarr-92[01]$/.test(new URL(r.url()).pathname)) fetched.push(r.url()); };
+    page.on('request', onRequest);
+    try {
+      // HEVC with Dolby audio: the preview gave a black picture or no sound; Play converts it instead.
+      await mockFilm('radarr-920', { playable: false, container: 'mkv', videoCodec: 'hevc', audioCodec: 'eac3', width: 1920, height: 816,
+        audioTracks: [{ index: 0, codec: 'eac3', language: 'eng', title: '5.1 EAC3 Enlish 640kbs', channels: 6 }] });
+      await page.goto(base + '/movies/radarr-920');
+      const panel = page.locator('.media-info');
+      await panel.waitFor();
+      // 1920×816 is a widescreen 1080p film, not 720p; the audio reads as it does in the player, not as the raw tag.
+      expect(await panel.innerText()).toContain('1080p');
+      expect(await panel.innerText()).toContain('English · 5.1 · Dolby Digital Plus');
+      expect(await panel.innerText()).not.toContain('Enlish');
+      expect(await page.locator('.detail-trailer-embed').count()).toBe(0);
+
+      await mockFilm('radarr-921');
+      await page.goto(base + '/movies/radarr-921');
+      await page.locator('.detail-trailer-embed video').waitFor({ state: 'attached' });
+      expect(await page.locator('.detail-trailer-embed video').evaluate(v => (v as HTMLVideoElement).preload)).toBe('none');
+      await page.waitForTimeout(800);
+      expect(fetched).toEqual([]);
+    } finally {
+      page.off('request', onRequest);
+    }
+  });
+
+  it('a film that is already downloading offers no Request, while one that is not does', async () => {
+    await page.route('**/api/downloads', r => r.fulfill(json([{ id: 'q1', title: 'On.Its.Way.2026.1080p', progress: 30, status: 'downloading', mediaId: 'radarr-922', mediaType: 'movie' }])));
+    await page.route('**/api/movies/radarr-923', r => r.fulfill(json({ id: 'radarr-923', title: 'Not Asked For', status: 'missing' })));
+    await page.route('**/api/movies/radarr-922', r => r.fulfill(json({ id: 'radarr-922', title: 'On Its Way', status: 'missing' })));
+    await page.goto(base + '/movies/radarr-923');
+    await page.getByRole('button', { name: 'Request', exact: true }).waitFor();
+    await page.goto(base + '/movies/radarr-922');
+    await page.getByText('On Its Way').first().waitFor();
+    await expect.poll(() => page.getByRole('button', { name: 'Request', exact: true }).count()).toBe(0);
+  });
+
+  it('Auto goes back to the file itself after a lower quality, and only audio in another language turns subtitles on', async () => {
+    await page.goto(base + '/');
+    await page.evaluate(() => { localStorage.setItem('vv-lite', 'off'); localStorage.removeItem('vv-subs'); });
+    try {
+      // Untagged audio is most often English: subtitles stay off.
+      await mockFilm('radarr-924', { audioTracks: [{ index: 0, codec: 'opus', language: 'und', title: '', channels: 2 }] }, subs);
+      await page.goto(base + '/movies/radarr-924/play');
+      await page.waitForFunction(() => document.querySelector('video')?.textTracks.length === 1);
+      expect(await src()).toBe('/api/stream/radarr-924');
+      await page.waitForTimeout(500);
+      expect(await showing()).toEqual([]);
+      await page.click('[aria-label="Settings"]', { force: true });
+      await page.getByRole('menuitem', { name: '480p' }).click();
+      await page.waitForFunction(() => document.querySelector('.vp video')?.getAttribute('src')?.includes('/transcode'));
+      await page.click('[aria-label="Settings"]', { force: true });
+      await page.getByRole('menuitem', { name: 'Auto (original)' }).click();
+      await page.waitForFunction(() => document.querySelector('.vp video')?.getAttribute('src') === '/api/stream/radarr-924');
+
+      // Hindi audio: English subtitles come on by themselves.
+      await mockFilm('radarr-925', { audioTracks: [{ index: 0, codec: 'opus', language: 'hin', title: '', channels: 2 }] }, subs);
+      await page.goto(base + '/movies/radarr-925/play');
+      await page.waitForFunction(() => [...(document.querySelector('video')?.textTracks ?? [])].some(t => t.mode === 'showing'));
+      expect(await showing()).toEqual(['English']);
+    } finally {
+      await page.evaluate(() => localStorage.removeItem('vv-lite'));
+    }
+  });
+
+  it('Watch together keeps "Play from the start", and so does Leave; a party code that is gone has a way back', async () => {
+    await mockFilm('radarr-926');
+    await page.goto(base + '/movies/radarr-926/play?from=start');
+    await page.getByRole('button', { name: 'Watch together' }).click();
+    await page.waitForURL(/\?from=start&party=[0-9A-F]{6}$/);
+    await page.getByRole('button', { name: 'Leave' }).click();
+    await page.waitForURL(url => url.search === '?from=start');
+
+    await page.goto(base + '/party/ZZZZZZ');
+    await page.getByRole('alert').waitFor();
+    expect(await page.getByRole('link', { name: 'Back to Home' }).getAttribute('href')).toBe('/');
+  });
+
+  it('cards in the Downloads row open the title they belong to', async () => {
+    await page.route('**/api/dashboard', r => r.fulfill(json({ kids: false, hero: null, heroCandidates: [], rails: [{ id: 'downloads', title: 'Downloads', href: '/downloads', kind: 'download', items: [
+      { id: 'q1', title: 'Arriving Film', progress: 40, status: 'downloading', mediaId: 'radarr-927', mediaType: 'movie' },
+      { id: 'q2', title: 'Arriving Show', progress: 10, status: 'downloading', mediaId: 'sonarr-927', mediaType: 'series' },
+      { id: 'q3', title: 'Unmatched.Release', progress: 5, status: 'queued' }
+    ] }] })));
+    await page.goto(base + '/');
+    await page.getByRole('link', { name: 'View Arriving Film' }).waitFor();
+    expect(await page.getByRole('link', { name: 'View Arriving Film' }).getAttribute('href')).toBe('/movies/radarr-927');
+    expect(await page.getByRole('link', { name: 'View Arriving Show' }).getAttribute('href')).toBe('/series/sonarr-927');
+    expect(await page.getByRole('link', { name: 'View Unmatched.Release' }).getAttribute('href')).toBe('/downloads');
+  });
+
+  it('on a phone the Movies page buttons stay icons instead of spilling their words over each other', async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    try {
+      await page.goto(base + '/movies');
+      const night = page.getByRole('button', { name: 'Movie night' });
+      await night.waitFor();
+      expect(await night.locator('.btn-label').isVisible()).toBe(false);
+      expect(await night.evaluate(b => b.scrollWidth <= b.clientWidth + 1)).toBe(true);
+    } finally {
+      await page.setViewportSize({ width: 1280, height: 800 });
+    }
+  });
+
+  it('on a TV (the page zoomed) the player fills the screen with its controls on it, from the top, without lifting', async () => {
+    await mockFilm('radarr-928');
+    try {
+      await page.goto(base + '/');
+      await page.keyboard.press('Shift');
+      await page.evaluate(() => {
+        document.documentElement.classList.add('tv');
+        document.documentElement.style.setProperty('--tv-zoom', '1.5');
+        // Opened from far down a long page (an episode at the end of a season).
+        document.body.style.minHeight = '6000px';
+        window.scrollTo(0, 3000);
+        (document.activeElement as HTMLElement | null)?.blur();
+        history.pushState({}, '', '/movies/radarr-928/play');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await page.waitForFunction(() => document.activeElement?.getAttribute('data-dpad') === 'own', undefined, { timeout: 8000 });
+      const fit = await page.evaluate(() => {
+        const vp = document.querySelector<HTMLElement>('.vp')!;
+        const r = vp.getBoundingClientRect();
+        return { y: window.scrollY, top: r.top, height: r.height, inner: innerHeight, controls: document.querySelector('.vp-controls')!.getBoundingClientRect().bottom, transform: getComputedStyle(vp).transform };
+      });
+      expect(fit.y).toBe(0);
+      expect(Math.abs(fit.top)).toBeLessThan(1);
+      expect(Math.abs(fit.height - fit.inner)).toBeLessThan(2);
+      expect(fit.controls).toBeLessThanOrEqual(fit.inner + 1);
+      expect(fit.transform).toBe('none');
+    } finally {
+      await page.evaluate(() => {
+        document.documentElement.classList.remove('tv');
+        document.documentElement.style.removeProperty('--tv-zoom');
+        document.body.style.minHeight = '';
+      });
+    }
+  });
+
+  it('on a TV the remote skips the rows\' scroll arrows: Down from a card lands on a card', async () => {
+    const many = (rail: string) => Array.from({ length: 14 }, (_, i) => ({ id: `m-${rail}-${i}`, title: `${rail} film ${i}`, type: 'movie', year: 2014, artwork: {} }));
+    await page.route('**/api/dashboard', r => r.fulfill(json({ kids: false, hero: null, heroCandidates: [], rails: [
+      { id: 'first', title: 'Rail one', items: many('One') },
+      { id: 'second', title: 'Rail two', items: many('Two') }
+    ] })));
+    await page.goto(base + '/');
+    await page.waitForFunction(() => document.querySelectorAll('.rail-arrow').length >= 2);
+    await page.evaluate(() => document.documentElement.classList.add('tv'));
+    try {
+      // The last card in view on the first row: the second row's arrows sit straight below it.
+      await page.evaluate(() => {
+        const cards = [...document.querySelectorAll<HTMLElement>('a.media-card-link')].filter(a => a.textContent?.includes('One film') && a.getBoundingClientRect().right <= innerWidth);
+        cards[cards.length - 1]!.focus();
+      });
+      await page.keyboard.press('ArrowDown');
+      expect(await page.evaluate(() => document.activeElement?.textContent ?? '')).toContain('Two film');
+    } finally {
+      await page.evaluate(() => document.documentElement.classList.remove('tv'));
+    }
   });
 });
 

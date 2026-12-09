@@ -54,8 +54,9 @@ function languageFromTitle(title: string): string {
 /** "English · 5.1 · Dolby Digital", "Hindi · Stereo · AAC", with " (Commentary)" and so on when the file says so. Tracks that would read the same are numbered. */
 export const audioLabels = (info: MediaPlaybackInfo | null) => {
   const tracks = info?.audioTracks ?? [];
+  const named = tracks.map(t => languageFromCode(t.language) || languageFromTitle(t.title));
   const labels = tracks.map((t, position) => {
-    const language = languageFromCode(t.language) || languageFromTitle(t.title) || (tracks.length > 1 ? `Track ${position + 1}` : 'Audio');
+    const language = named[position] || (tracks.length > 1 ? `Track ${position + 1}` : 'Audio');
     const note = usefulNote(t.title);
     const parts = [language + (note ? ` (${note})` : ''), channelName(t.channels), CODEC_NAMES[t.codec.toLowerCase()] ?? t.codec.toUpperCase()].filter(Boolean);
     return parts.join(' \u00b7 ');
@@ -67,15 +68,20 @@ export const audioLabels = (info: MediaPlaybackInfo | null) => {
     const l = labels[i]!;
     // English and not a commentary or audio description: the track to start with.
     const english = /^English\b/.test(l) && !/commentary|description/i.test(l);
-    if ((total.get(l) ?? 0) < 2) return { index: t.index, label: l, english };
+    // Known to be in another language. An untagged track ("und") is not: most of those are English.
+    const foreign = !!named[i] && named[i] !== 'English';
+    if ((total.get(l) ?? 0) < 2) return { index: t.index, label: l, english, foreign };
     const n = (seen.get(l) ?? 0) + 1;
     seen.set(l, n);
-    return { index: t.index, label: `${l} (${n})`, english };
+    return { index: t.index, label: `${l} (${n})`, english, foreign };
   });
 };
 
-export const resolutionLabel = (height?: number | null) =>
-  !height ? '' : height >= 2000 ? '4K' : height >= 1000 ? '1080p' : height >= 700 ? '720p' : height >= 460 ? '480p' : `${height}p`;
+/** Named by the width too: a 1920×816 widescreen film is 1080p, not 720p. */
+export const resolutionLabel = (height?: number | null, width?: number | null) => {
+  const h = Math.max(height ?? 0, Math.round(((width ?? 0) * 9) / 16));
+  return !h ? '' : h >= 2000 ? '4K' : h >= 1000 ? '1080p' : h >= 700 ? '720p' : h >= 460 ? '480p' : `${h}p`;
+};
 
 export const formatBytes = (bytes?: number | null) =>
   !bytes ? '' : bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;

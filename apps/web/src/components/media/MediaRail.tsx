@@ -9,6 +9,11 @@ import { WhyThis } from '../discover/WhyThis';
 
 const TYPE_LABEL: Record<string, string> = { movie: 'Movie', series: 'TV show', artist: 'Music', video: 'Video' };
 
+const detailPath = (item: Pick<MediaItem, 'id' | 'type'>) =>
+  item.type === 'series' ? `/series/${item.id}`
+    : item.type === 'artist' ? `/music/${item.id}`
+      : `/movies/${item.id}`;
+
 /** `why` puts a "Why this?" link under each card (the For you shelves). */
 export function MediaRail({ rail, why }: { rail: Rail; why?: (item: MediaItem) => Promise<WhyAnswer> }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -49,11 +54,6 @@ export function MediaRail({ rail, why }: { rail: Rail; why?: (item: MediaItem) =
 
   if (!rail.items || rail.items.length === 0) return null;
 
-  const detailPath = (item: MediaItem) =>
-    item.type === 'series' ? `/series/${item.id}`
-      : item.type === 'artist' ? `/music/${item.id}`
-        : `/movies/${item.id}`;
-
   return (
     <section className="rail" aria-label={rail.title}>
       <div className="rail-head">
@@ -90,32 +90,36 @@ export function MediaRail({ rail, why }: { rail: Rail; why?: (item: MediaItem) =
 }
 
 function DownloadCard({ item }: { item: DownloadItem }) {
+  // Opens the title's page (Downloads when the title is not known): it was a focus stop that did nothing on OK or click.
+  const to = item.mediaId && ['movie', 'series', 'artist'].includes(item.mediaType ?? '') ? detailPath({ id: item.mediaId, type: item.mediaType }) : '/downloads';
   return (
-    <article className="media-card" tabIndex={0} aria-label={item.title}>
-      <div className="media-card-artwork media-card-download">
-        {item.artwork?.poster ? (
-          <img src={item.artwork!.poster} alt="" className="media-card-art-img" />
-        ) : (
-          <StatusPill status={item.status} />
-        )}
-      </div>
-      <div className="media-card-info">
-        <h3 className="media-card-title">{item.title}</h3>
-        <p className="media-card-sub">
-          {[item.year, item.size].filter(Boolean).join(' · ')}
-        </p>
-        {typeof item.progress === 'number' && (
-          <div
-            className="media-card-progress"
-            role="progressbar"
-            aria-valuenow={item.progress}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div style={{ width: `${item.progress}%` }} />
-          </div>
-        )}
-      </div>
-    </article>
+    <Link className="media-card-link" to={to} aria-label={`View ${item.title}`}>
+      <article className="media-card">
+        <div className="media-card-artwork media-card-download">
+          {item.artwork?.poster ? (
+            <img src={item.artwork!.poster} alt="" className="media-card-art-img" />
+          ) : (
+            <StatusPill status={item.status} />
+          )}
+        </div>
+        <div className="media-card-info">
+          <h3 className="media-card-title">{item.title}</h3>
+          <p className="media-card-sub">
+            {[item.year, item.size].filter(Boolean).join(' · ')}
+          </p>
+          {typeof item.progress === 'number' && (
+            <div
+              className="media-card-progress"
+              role="progressbar"
+              aria-valuenow={item.progress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div style={{ width: `${item.progress}%` }} />
+            </div>
+          )}
+        </div>
+      </article>
+    </Link>
   );
 }

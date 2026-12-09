@@ -5,7 +5,7 @@ import { MediaCard } from '../components/media/MediaCard';
 import PlyrPlayer from '../components/media/PlyrPlayer';
 import { SourceCheck } from '../components/media/SourceCheck';
 import { BackButton } from '../components/layout/BackButton';
-import { api, type MediaDescription, type MediaItem } from '../lib/api';
+import { api, type MediaDescription, type MediaItem, type MediaPlaybackInfo } from '../lib/api';
 import { useRequester } from '../lib/useRequester';
 import { FavoriteButton, WatchedButton } from '../components/media/UserFlagButtons';
 import { MediaInfoPanel } from '../components/media/MediaInfoPanel';
@@ -20,6 +20,7 @@ import { ScoreChips, ThumbRating } from '../components/media/RatingControls';
 import { HeroBackdrop } from '../components/media/HeroBackdrop';
 import { collectionParts } from '../lib/details';
 import { RelatedVideos } from '../components/videos/RelatedVideos';
+import { useTitleDownload } from '../lib/useDownloadProgress';
 
 const fmtClock = (sec: number) => {
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
@@ -48,9 +49,13 @@ export default function MovieDetails() {
   const [dialog, setDialog] = useState<null | 'checks' | 'remove'>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [castLoading, setCastLoading] = useState(false);
+  // Already on its way (Radarr found it before anyone asked here): the download panel says so, Request would only confuse.
+  const download = useTitleDownload(/^radarr-/.test(id ?? '') ? id : undefined);
+  const arriving = !!download && download.state !== 'failed';
 
-  // Stable, or the file-details panel refetched on every re-render of this page.
-  const loadInfo = useCallback(() => api.mediaInfo(id ?? ''), [id]);
+  // Asked once: the file-details panel shows it, and the preview only plays a file this browser can play as it is.
+  const [info, setInfo] = useState<MediaPlaybackInfo | null>(null);
+  const loadInfo = useCallback(() => (info ? Promise.resolve(info) : Promise.reject(new Error('not loaded'))), [info]);
 
   // On a TV the remote needs somewhere to start: the primary action (an open "More" menu would otherwise swallow the first key).
   const loaded = !!movie;
@@ -68,10 +73,12 @@ export default function MovieDetails() {
     setDescription(null);
     // Nothing from the previous movie may carry over (a "More like this" click keeps this page mounted).
     setWatchProgress(null);
+    setInfo(null);
     api.movie(id)
       .then(m => {
         if (cancelled) return;
         setMovie(m);
+        if (m.status === 'available') api.mediaInfo(id).then(i => { if (!cancelled) setInfo(i); }).catch(() => {});
         // The server answers from Radarr's own credits first, then the TMDB page, and remembers the answer.
         setCastLoading(true);
         api.movieCast(id)
@@ -218,8 +225,8 @@ export default function MovieDetails() {
                     <SvgIcon name="play" size={18} /> {watchProgress ? `Resume at ${fmtClock(watchProgress.positionSeconds)}` : 'Play'}
                   </button>
                 )}
-                {(movie.status === 'missing' || movie.status === 'requested') && <QualitySelect mediaType="movie" value={quality} onChange={setQuality} compact />}
-                {(movie.status === 'missing' || movie.status === 'requested') && (
+                {(movie.status === 'missing' || movie.status === 'requested') && !arriving && <QualitySelect mediaType="movie" value={quality} onChange={setQuality} compact />}
+                {(movie.status === 'missing' || movie.status === 'requested') && !arriving && (
                   <button className="btn btn-primary btn-lg" type="button" onClick={addToLibrary} disabled={requestBusy}>
                     <SvgIcon name={movie.status === 'requested' ? 'check' : 'plus'} size={18} /> {requestBusy ? 'Looking it up…' : movie.status === 'requested' ? 'Requested' : 'Request'}
                   </button>
@@ -260,7 +267,8 @@ export default function MovieDetails() {
         </div>
       </section>
 
-      {movie.streamUrl && (
+      {/* A file that needs converting (MKV, HEVC, Dolby audio) gave a black picture or no sound here: Play converts it. */}
+      {movie.streamUrl && info?.playable && (
         <section className="page detail-trailer-section">
           <div className="rail-head">
             <h2 className="rail-title">Preview</h2>
@@ -269,6 +277,7 @@ export default function MovieDetails() {
             <PlyrPlayer
               source={{ type: 'video', src: movie.streamUrl, poster: movie.artwork?.backdrop }}
               className="detail-trailer-video"
+              preload="none"
               controls
             />
           </div>
@@ -295,7 +304,7 @@ export default function MovieDetails() {
             {movie.studio && <div><dt>Studio</dt><dd>{movie.studio}</dd></div>}
             {movie.language && <div><dt>Language</dt><dd>{movie.language}</dd></div>}
           </dl>
-          {movie.status === 'available' && <MediaInfoPanel load={loadInfo} />}
+          {movie.status === 'available' && info && <MediaInfoPanel load={loadInfo} />}
         </section>
       )}
 

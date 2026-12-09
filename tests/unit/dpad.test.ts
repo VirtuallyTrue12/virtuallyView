@@ -29,12 +29,31 @@ describe('nearestInDirection', () => {
 
   it('prefers a control in line over a nearer one far off to the side', () => {
     // Straight below (200px down, no sideways offset) versus diagonal (120px down, 130px across).
-    // Score: straight 200, diagonal 120 + 2 * 130 = 380, so straight wins.
+    // Sideways counts to the nearest edge: straight 200, diagonal 120 + 2 * 80 = 280, so straight wins.
     const items: Candidate<string>[] = [
       { item: 'diagonal', box: box(430, 420) },
       { item: 'straight', box: box(300, 500) },
     ];
     expect(nearestInDirection(from, items, 'down')).toBe('straight');
+  });
+
+  it('moves down onto a wide row straight below, not past it to a narrow card further down', () => {
+    // A season's episode rows span the page; the "More like this" card below them sits right under the button.
+    const items: Candidate<string>[] = [
+      { item: 'episode', box: box(150, 420, 1600, 200) },
+      { item: 'card further down', box: box(300, 1800, 260, 500) },
+    ];
+    expect(nearestInDirection(from, items, 'down')).toBe('episode');
+  });
+
+  it('does not count a neighbour in the same row that sits a pixel lower as below', () => {
+    const items: Candidate<string>[] = [
+      { item: 'neighbour', box: box(416, 301) },
+      { item: 'below', box: box(300, 700) },
+    ];
+    expect(nearestInDirection(from, items, 'down')).toBe('below');
+    // A focused episode row grows a little; the row above it, a pixel further right, is not "to the right".
+    expect(nearestInDirection(box(140, 300, 1640, 210), [{ item: 'row above', box: box(161, 80, 1600, 200) }], 'right')).toBeNull();
   });
 
   it('moves up and left the same way', () => {

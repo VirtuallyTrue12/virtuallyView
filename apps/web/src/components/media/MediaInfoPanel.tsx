@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { MediaPlaybackInfo } from '../../lib/api';
-import { formatBytes, languageName, resolutionLabel } from '../../lib/media-info';
+import { audioLabels, formatBytes, languageName, resolutionLabel } from '../../lib/media-info';
 
 /** File details: resolution, codecs, tracks, size. */
 export function MediaInfoPanel({ load }: { load: () => Promise<MediaPlaybackInfo> }) {
@@ -9,10 +9,11 @@ export function MediaInfoPanel({ load }: { load: () => Promise<MediaPlaybackInfo
   if (!info) return null;
   const minutes = info.durationSeconds ? Math.round(info.durationSeconds / 60) : 0;
   const rows: Array<[string, string]> = [
-    ['Resolution', [resolutionLabel(info.height), info.width && info.height ? `${info.width}×${info.height}` : ''].filter(Boolean).join(' · ')],
+    ['Resolution', [resolutionLabel(info.height, info.width), info.width && info.height ? `${info.width}×${info.height}` : ''].filter(Boolean).join(' · ')],
     ['Container', (info.container ?? '').toUpperCase()],
     ['Video', (info.videoCodec ?? '').toUpperCase()],
-    ['Audio', (info.audioTracks ?? []).map(t => `${t.title || languageName(t.language)} (${t.codec.toUpperCase()}${t.channels ? ` ${t.channels}ch` : ''})`).join(', ')],
+    // The same names as the player's audio menu, not the raw tag ("5.1 AAC Enlish 384kbs").
+    ['Audio', audioLabels(info).map(t => t.label).join(', ')],
     ['Subtitles', (info.subtitleStreams ?? []).map(t => `${t.title || languageName(t.language)}${t.text ? '' : ' (image)'}`).join(', ')],
     ['Size', formatBytes(info.sizeBytes)],
     ['Length', minutes ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : ''],

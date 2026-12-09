@@ -31,6 +31,18 @@ html.tv select:focus-visible {
   transform: none;
 }
 
+/* The video player is the picture, not a button: no lift or ring around it when the remote rests on it, and no
+   margin to keep clear when focus scrolls it into view (the page scrolled the top of the picture off). */
+html.tv .vp {
+  scroll-margin: 0;
+}
+
+html.tv .vp:focus-visible {
+  transform: none;
+  outline: none;
+  box-shadow: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html.tv :focus-visible {
     transition: none;
