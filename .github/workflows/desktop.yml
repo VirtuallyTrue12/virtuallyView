@@ -1,0 +1,129 @@
+name: Desktop app
+
+# Builds the desktop app (apps/desktop) for Linux, Windows and macOS when you push a version tag such as v0.5.0,
+# and attaches the installers to that tag's GitHub release. release.yml only publishes the server image and never
+# creates a release, so this is the one workflow that does: it adds its files to the release if you made one,
+# and makes one if you did not. Pushes and pull requests that touch the desktop app get the quick check only.
+# Run it by hand (Actions > Desktop app > Run workflow) to get the installers as workflow artifacts, no release.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    # Not applied to tag pushes: every version tag builds.
+    paths: ['apps/desktop/**', '.github/workflows/desktop.yml']
+  pull_request:
+    paths: ['apps/desktop/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # The official Windows build from the mpv project's own release, bundled so films play in mpv out of the box.
+  MPV_VERSION: 0.42.0
+  MPV_SHA256: c7d4ff6a67dd33659f71d81efa56335fea2213c7522fd67235f3abf0d9ea1dbd
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: apps/desktop/src-tauri
+    steps:
+      - uses: actions/checkout@v7
+      - run: node scripts/check-version.mjs
+        working-directory: .
+      - name: WebKitGTK and the other system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  build:
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux builds on the oldest supported Ubuntu so the AppImage also runs on older systems.
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop/src-tauri
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        # The GStreamer plugins installed here are copied into the AppImage (patchelf points them at each other),
+        # so sound and video in the page work on any distribution.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+          npx --yes @tauri-apps/cli@2.13.0 build --bundles appimage,deb,rpm
+
+      - name: mpv, then build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        # mpv goes in an mpv folder beside virtuallyView.exe, with its licence and where its source is.
+        # tauri.windows.conf.json is merged into tauri.conf.json on Windows; it only exists here, in CI.
+        run: |
+          $zip = "mpv-v$env:MPV_VERSION-x86_64-w64-mingw32-full.zip"
+          Invoke-WebRequest "https://github.com/mpv-player/mpv/releases/download/v$env:MPV_VERSION/$zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:MPV_SHA256) { throw "$zip does not match the pinned SHA-256" }
+          Expand-Archive $zip -DestinationPath mpv-full
+          New-Item -ItemType Directory mpv | Out-Null
+          Move-Item mpv-full/mpv.exe, mpv-full/LICENSE.GPL mpv/
+          Set-Content mpv/SOURCE.txt "mpv $env:MPV_VERSION, the official Windows build from https://github.com/mpv-player/mpv/releases/tag/v$env:MPV_VERSION`r`nSource code: https://github.com/mpv-player/mpv/tree/v$env:MPV_VERSION`r`nmpv is free software under the GNU General Public License version 2 or later (LICENSE.GPL)."
+          Set-Content tauri.windows.conf.json '{ "bundle": { "resources": { "mpv/": "mpv/" } } }'
+          npx --yes @tauri-apps/cli@2.13.0 build --bundles nsis,msi
+
+      - name: Build (macOS, one app for Apple Silicon and Intel)
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          npx --yes @tauri-apps/cli@2.13.0 build --target universal-apple-darwin --bundles app,dmg
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            apps/desktop/src-tauri/target/**/release/bundle/appimage/*.AppImage
+            apps/desktop/src-tauri/target/**/release/bundle/deb/*.deb
+            apps/desktop/src-tauri/target/**/release/bundle/rpm/*.rpm
+            apps/desktop/src-tauri/target/**/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/**/release/bundle/msi/*.msi
+            apps/desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: dist
+      - name: Attach the installers to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          find dist -type f -exec ls -l {} +
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+              --notes "What changed is in CHANGELOG.md. The desktop app for Linux, Windows and macOS is attached below; docs/desktop.md explains how to install it. The server image is ghcr.io/${GITHUB_REPOSITORY,,}:${TAG#v}."
+          find dist -type f -print0 | xargs -0 gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber
