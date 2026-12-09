@@ -1622,6 +1622,8 @@ select.settings-input option:hover {
   font-size: 0.88rem;
 }
 
+.chat-off { margin-top: var(--spacing-sm); color: var(--color-warning, var(--color-text-secondary)); }
+
 .chat-suggestions {
   display: flex;
   flex-wrap: wrap;
@@ -4418,6 +4420,11 @@ body.is-watching .toaster { bottom: 120px; }
 /* TV browsers (lib/perf): bigger text and targets for viewing from across the room. */
 /* TVs lay the page out 1280 wide and scale it to the screen (perf.ts sets --tv-zoom from the reported width). */
 html.tv body { zoom: var(--tv-zoom, 1); }
+/* Under that zoom 100vh measures 1.5 screens, which pushed the sign-in card and its "Sign in with a code" below the screen. */
+html.tv :is(.app, .login-screen, .boot-screen, .onboarding-shell, .picker-screen) { min-height: calc(100vh / var(--tv-zoom, 1)); }
+html.tv .st-nav { max-height: calc(100vh / var(--tv-zoom, 1) - 110px); }
+html.tv .creator-sticky { max-height: calc(100vh / var(--tv-zoom, 1) - 100px); }
+html.tv .wiki-frame { height: calc(100vh / var(--tv-zoom, 1) - 250px); }
 /* The remote for a video playing on a TV. */
 .cast-remote { display: flex; flex-direction: column; gap: 12px; align-items: center; width: min(520px, 100%); }
 .cast-remote-title { font-size: 1.25rem; font-weight: 600; margin: 0; }

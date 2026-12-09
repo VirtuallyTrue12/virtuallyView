@@ -181,7 +181,8 @@ function Request({ config, onPulled }: { config: BooksConfig | null; onPulled: (
 /** Books and audiobooks: shelves, the whole library, and a way to request more. */
 export default function Books() {
   const [params, setParams] = useSearchParams();
-  const [kid, setKid] = useState(false);
+  // Unknown until the account is read: a Kids profile must not even ask for the book jobs (the server refuses them).
+  const [kid, setKid] = useState<boolean | null>(null);
   const tab = (['library', 'request'].includes(params.get('tab') ?? '') ? params.get('tab') : 'home') as Tab;
   const [config, setConfig] = useState<BooksConfig | null>(null);
   const [shelves, setShelves] = useState<BookShelf[] | null>(null);
@@ -193,7 +194,7 @@ export default function Books() {
     api.booksShelves().then(r => setShelves(r.shelves)).catch(err => { setShelves([]); setError((err as Error).message); });
     api.booksLibrary().then(r => setItems(r.items)).catch(() => {});
   }, []);
-  const { jobs, refresh, active } = useBookJobs(!kid, loadLibrary);
+  const { jobs, refresh, active } = useBookJobs(kid === false, loadLibrary);
 
   useEffect(() => {
     loadLibrary();
@@ -203,7 +204,7 @@ export default function Books() {
       setKid(isKid);
       // Slow the first time, so it fills in after the page is up.
       if (!isKid) api.booksDiscover().then(r => setDiscover(r.rows)).catch(() => setDiscover([]));
-    }).catch(() => {});
+    }).catch(() => setKid(false));
   }, [loadLibrary]);
 
   const setTab = (t: Tab) => setParams(t === 'home' ? {} : { tab: t });
@@ -216,7 +217,7 @@ export default function Books() {
       <PageHeader title="Books" sub={shelves === null ? 'Loading…' : `${items.length.toLocaleString()} in your library${active ? ' · downloading' : ''}`} actions={<OpenMediaFolder kind="books" />} />
       <div className="ph-toolbar"><Seg<Tab> label="Books sections" value={current} onChange={setTab} options={tabs} /></div>
       {error && <div className="notice notice--err" role="alert">{error}</div>}
-      {current === 'home' && <Home shelves={shelves} jobs={jobs} cancel={cancel} discover={discover} config={config} kid={kid} onPulled={() => void refresh()} onEmpty={() => setTab('request')} />}
+      {current === 'home' && <Home shelves={shelves} jobs={jobs} cancel={cancel} discover={discover} config={config} kid={kid === true} onPulled={() => void refresh()} onEmpty={() => setTab('request')} />}
       {current === 'library' && <Library items={items} />}
       {current === 'request' && <Request config={config} onPulled={() => void refresh()} />}
       {current === 'request' && jobs.some(j => ACTIVE.includes(j.status)) && (

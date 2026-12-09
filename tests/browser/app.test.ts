@@ -270,7 +270,8 @@ describe('video conversion hardware', () => {
 describe('connect other devices', () => {
   it('offers the desktop app next to the TV app', async () => {
     await page.goto(base + '/settings?cat=network');
-    await page.getByRole('link', { name: '/download/virtuallyview-tv.apk' }).waitFor();
+    // The TV needs the whole address typed in, not only the path.
+    expect(await page.getByRole('link', { name: '/download/virtuallyview-tv.apk' }).textContent()).toMatch(/^https?:\/\/.+:\d+\/download\/virtuallyview-tv\.apk$/);
     expect(await page.getByRole('link', { name: 'the latest release' }).getAttribute('href')).toBe('https://github.com/VirtuallyTrue12/virtuallyView/releases/latest');
     expect(errors).toEqual([]);
   });
@@ -2152,6 +2153,28 @@ describe('profiles and Kids mode (mocked APIs)', () => {
     expect(await page.getByRole('menuitem', { name: 'Switch profile' }).count()).toBe(1);
     await page.keyboard.press('Escape');
   });
+
+  it('a Kids profile never asks for grown-up data and gets no links that bounce back to Home', async () => {
+    await mockApis(ava);
+    const asked: string[] = [];
+    const watch = (r: { url: () => string }) => { if (/\/api\/(downloads|requests|onboarding)(\?|$)/.test(r.url())) asked.push(new URL(r.url()).pathname); };
+    page.on('request', watch);
+    // Nothing in the library at this rating.
+    await page.route('**/api/dashboard', r => r.fulfill(json({ kids: true, hero: null, heroCandidates: [], rails: [{ id: 'family', title: 'Family Favorites', items: [] }] })));
+    await page.route('**/api/auth/sessions', r => r.fulfill(json({ sessions: [] })));
+    await page.goto(base + '/');
+    // Say so, instead of a "Family Favorites" heading with nothing under it.
+    await page.getByText('Nothing to watch yet').waitFor();
+    expect(await page.getByRole('heading', { name: 'Family Favorites' }).count()).toBe(0);
+    expect(await page.locator('.app-footer a').count()).toBe(0);
+    await page.goto(base + '/account');
+    await page.getByRole('heading', { name: 'Account' }).waitFor();
+    expect(await page.getByRole('link', { name: /Appearance/ }).count()).toBe(0);
+    expect(await page.getByRole('link', { name: /My requests/ }).count()).toBe(0);
+    await page.waitForTimeout(1000);
+    page.off('request', watch);
+    expect(asked).toEqual([]);
+  });
 });
 
 describe('For you rail and the opening profile picker (mocked APIs)', () => {
@@ -2465,6 +2488,25 @@ describe('remote control in TV mode', () => {
     await page.keyboard.press('Escape');
     await page.evaluate(() => document.documentElement.classList.remove('tv'));
     await page.unroute('**/api/movies/radarr-777');
+  });
+
+  it('Down with nothing below in reach turns most of a screen, not a 40 px nudge', async () => {
+    await page.goto(base + '/diagnostics');
+    await page.locator('main button').first().waitFor();
+    await page.evaluate(() => {
+      document.documentElement.classList.add('tv');
+      // A long page of text under the last control, like Diagnostics on a real server.
+      const text = document.createElement('div');
+      text.style.height = '6000px';
+      document.querySelector('main')!.append(text);
+      window.scrollTo(0, 0);
+      const controls = [...document.querySelectorAll<HTMLElement>('main a[href], main button')];
+      controls[controls.length - 1]!.focus({ preventScroll: true });
+    });
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(800);
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
+    await page.evaluate(() => document.documentElement.classList.remove('tv'));
   });
 });
 
@@ -2884,10 +2926,15 @@ describe('Books (mocked APIs)', () => {
 
   it('shows shelves, and a Kids profile has no Request tab', async () => {
     await mock(true);
+    // The server refuses a Kids profile the pull jobs, so the page must not keep asking.
+    let jobPolls = 0;
+    await page.route('**/api/books/jobs', r => { jobPolls++; return r.fulfill(json({ jobs: [] })); });
     await page.goto(base + '/books');
     await page.getByRole('region', { name: 'Recently added' }).getByRole('link', { name: 'View Meditations' }).waitFor();
     expect(await page.getByRole('radio', { name: /Library/ }).count()).toBe(1);
     expect(await page.getByRole('radio', { name: 'Request' }).count()).toBe(0);
+    await page.waitForTimeout(500);
+    expect(jobPolls).toBe(0);
   });
 
   it('request: each source shows as it answers, Pull sends the right body, the job shows progress then Open', async () => {
@@ -2936,6 +2983,47 @@ describe('Books (mocked APIs)', () => {
     await page.waitForURL('**/books/b1');
     expect(puts[0]).toEqual({ opened: true });
     expect(puts.some(p => String(p.position ?? '').startsWith('epubcfi('))).toBe(true);
+  });
+});
+
+describe('setup wizard and the assistant (mocked APIs)', () => {
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  const me = { id: 'u1', username: 'Owner', role: 'admin', createdAt: '2026-01-01T00:00:00.000Z', shown: true, isKid: false, hasPin: false, profileAvatar: { color: '#e50914', emoji: '' } };
+  const mock = async (setupRequired: boolean) => {
+    await page.route('**/api/**', r => r.fulfill(json({})));
+    await page.route('**/api/auth/status', r => r.fulfill(json({ enabled: true, setupRequired: false, signupOpen: false, authenticated: true, user: me })));
+    await page.route('**/api/onboarding', r => r.fulfill(json({ required: setupRequired })));
+    await page.route('**/api/notifications', r => r.fulfill(json({ unread: 0, items: [] })));
+  };
+  afterEach(async () => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
+
+  it('setup: one way to skip, the count matches the list, and a connected service has no form', async () => {
+    await mock(true);
+    const service = (adapter: string, online: boolean) => ({ name: adapter, adapter, enabled: online, healthStatus: online ? 'online' : 'offline', url: '', lastSync: null });
+    await page.route('**/api/integrations', r => r.fulfill(json([service('radarr', true), service('sonarr', false)])));
+    // NZBGet answers too, but this step does not list it, so it is not counted.
+    await page.route('**/api/integrations/detect', r => r.fulfill(json([
+      { adapter: 'radarr', url: 'http://radarr:7878', reachable: true },
+      { adapter: 'sonarr', url: 'http://sonarr:8989', reachable: true },
+      { adapter: 'nzbget', url: 'http://nzbget:6789', reachable: true }
+    ])));
+    await page.goto(base + '/');
+    await page.getByRole('button', { name: 'Get started' }).waitFor();
+    expect(await page.getByRole('button', { name: /skip/i }).count()).toBe(1);
+    await page.getByRole('button', { name: 'Get started' }).click();
+    await page.getByText('We found 2 services on this computer and filled in the addresses.').waitFor();
+    expect(await page.getByLabel('Movies address').count()).toBe(0);
+    expect(await page.getByLabel('TV Shows address').count()).toBe(1);
+  });
+
+  it('assistant: says the model is off and offers questions the built-in rules answer', async () => {
+    await mock(false);
+    await page.route('**/api/ai/health', r => r.fulfill(json({ configured: true, provider: 'ollama', model: null, healthy: false })));
+    await page.goto(base + '/movies');
+    await page.getByRole('button', { name: 'Open AI assistant' }).click();
+    await page.getByRole('status').filter({ hasText: 'The AI model is not running' }).waitFor();
+    expect(await page.locator('.ai-status').textContent()).toBe('Model off');
+    expect(await page.locator('.chat-suggestions .chip').allTextContents()).toEqual(['What is downloading right now?', 'Show failed downloads', 'How many movies do I have?', 'My requests']);
   });
 });
 

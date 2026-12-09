@@ -32,7 +32,11 @@ export function nearestInDirection<T>(from: Box, candidates: Candidate<T>[], dir
     const dx = cx - fx;
     const dy = cy - fy;
     const ahead = dir === 'right' ? dx > 0 : dir === 'left' ? dx < 0 : dir === 'down' ? dy > 0 : dy < 0;
-    if (!ahead) continue;
+    // A control off to the side (a link under a row of buttons) only counts once its near edge is past this one's middle,
+    // or Right from the first button would jump down to the link instead of across to the next button.
+    const level = dir === 'left' || dir === 'right' ? box.top < from.bottom && box.bottom > from.top : box.left < from.right && box.right > from.left;
+    const past = dir === 'right' ? box.left > fx : dir === 'left' ? box.right < fx : dir === 'down' ? box.top > fy : box.bottom < fy;
+    if (!ahead || !(level || past)) continue;
     const primary = dir === 'left' || dir === 'right' ? Math.abs(dx) : Math.abs(dy);
     const cross = dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx);
     const score = primary + 2 * cross;
@@ -190,7 +194,20 @@ function onKeyDown(e: KeyboardEvent) {
     // Stop the page's own arrow handling (a rail that scrolls) from also reacting.
     e.preventDefault();
     e.stopPropagation();
+  } else if ((dir === 'up' || dir === 'down') && !openDialog() && !active?.matches('input, select, textarea') && !inScrollBox(active)) {
+    // Nothing that way within reach (Diagnostics is a long page of text above the footer): turn most of a screen,
+    // not the browser's 40 px nudge, which took about 60 presses to bring the footer into reach.
+    window.scrollBy({ top: (dir === 'down' ? 0.8 : -0.8) * window.innerHeight, behavior: 'smooth' });
+    e.preventDefault();
   }
+}
+
+/** Inside a box with its own up-and-down scrolling (the chat list): the browser scrolls that box, not the page. */
+function inScrollBox(el: HTMLElement | null): boolean {
+  for (let n = el?.parentElement; n && n !== document.body; n = n.parentElement) {
+    if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return true;
+  }
+  return false;
 }
 
 /** Back: close the open dialog or menu if there is one. Returns true when something closed. */

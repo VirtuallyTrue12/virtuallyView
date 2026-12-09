@@ -16,11 +16,12 @@ interface PendingConfirmation {
   description: string;
 }
 
+// Questions the built-in rules answer, so they work with the model off too ("Which movies are missing?" got a health check back).
 const SUGGESTIONS = [
-  'Which movies are missing?',
   'What is downloading right now?',
-  'Pause download-003',
-  'List current downloads',
+  'Show failed downloads',
+  'How many movies do I have?',
+  'My requests',
 ];
 
 /** True while the person is scrolling down the page, so helpers can get out of the way. Coming back up (or reaching the top) brings them back. */
@@ -84,7 +85,7 @@ export default function ChatWidget() {
         push({ role: 'assistant', content: `I can ${reply.tool.replace(/_/g, ' ')}. This is a moderate action, so nothing changes until you confirm.`, meta: 'Needs confirmation' });
         break;
       case 'error':
-        push({ role: 'assistant', content: `Could not run that: ${reply.message}`, meta: 'Error' });
+        push({ role: 'assistant', content: reply.message, meta: 'Could not run that' }); // the server's message is already a whole sentence
         break;
     }
   };
@@ -162,7 +163,7 @@ export default function ChatWidget() {
         <div className="chat-widget-title">
           <span>AI Assistant</span>
           <span className={`ai-status${online ? ' is-online' : ' is-offline'}`}>
-            {health ? `${online ? 'Online' : 'Offline'}${health.model ? ' · ' + health.model : ''}` : 'Checking...'}
+            {health ? `${online ? 'Online' : 'Model off'}${health.model ? ' · ' + health.model : ''}` : 'Checking...'}
           </span>
         </div>
         <button className="chat-widget-close" type="button" onClick={() => setOpen(false)} aria-label="Close"><SvgIcon name="close" size={16} /></button>
@@ -171,7 +172,8 @@ export default function ChatWidget() {
       <div className="chat-widget-list" ref={listRef}>
         {messages.length === 0 && !busy && (
           <div className="chat-empty">
-            <p>Command the library with plain language. Model management moved to Settings.</p>
+            <p>Ask about your library in plain words.</p>
+            {health && !online && <p className="chat-off" role="status">The AI model is not running, so only everyday questions like these work. An administrator can start it with <code>docker compose --profile ai up -d</code>.</p>}
             <div className="chat-suggestions">
               {SUGGESTIONS.map(s => (
                 <button key={s} type="button" className="chip" onClick={() => send(s)} disabled={busy}>{s}</button>

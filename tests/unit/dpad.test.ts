@@ -42,6 +42,23 @@ describe('nearestInDirection', () => {
     expect(nearestInDirection(from, [{ item: 'before', box: box(120, 300) }], 'left')).toBe('before');
   });
 
+  it('moves right to the next button, not to a link below whose middle is a little further right', () => {
+    // Two buttons in a row, and a link under the first one that is a little wider than it.
+    const start = { left: 481, top: 933, right: 656, bottom: 998 };
+    const items: Candidate<string>[] = [
+      { item: 'next button', box: { left: 675, top: 933, right: 861, bottom: 998 } },
+      { item: 'link below', box: { left: 481, top: 1040, right: 669, bottom: 1062 } }
+    ];
+    expect(nearestInDirection(start, items, 'right')).toBe('next button');
+    expect(nearestInDirection(start, items, 'down')).toBe('link below');
+  });
+
+  it('still reaches a card from the small button drawn on top of it', () => {
+    const card = box(300, 300, 200, 300);
+    const removeButton = box(460, 310, 30, 30);
+    expect(nearestInDirection(removeButton, [{ item: 'card', box: card }], 'down')).toBe('card');
+  });
+
   it('returns null when nothing lies that way', () => {
     expect(nearestInDirection(from, [], 'down')).toBeNull();
   });

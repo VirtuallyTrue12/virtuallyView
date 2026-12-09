@@ -79,7 +79,8 @@
 .bk-chapters button.is-on { color: var(--color-accent); font-weight: 650; }
 
 /* Reader */
-.rd { position: fixed; inset: 0; z-index: 1500; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; outline: none; }
+/* minmax(0, 1fr): an auto column grew to the full length of a long title on a phone, pushing Contents and Aa off the screen. */
+.rd { position: fixed; inset: 0; z-index: 1500; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; outline: none; }
 .rd-bar, .rd-foot { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0.8rem; }
 .rd-bar { border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
 .rd-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.95rem; }

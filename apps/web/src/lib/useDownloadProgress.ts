@@ -100,9 +100,9 @@ export function useTitleDownload(mediaId: string | undefined): TitleDownload | u
 }
 
 /** Every title currently downloading, importing or queued, shared with the same poll as useTitleDownload. */
-export function useAllDownloads(): Map<string, TitleDownload> {
+export function useAllDownloads(enabled = true): Map<string, TitleDownload> {
   const [value, setValue] = useState(snapshot);
-  useEffect(() => subscribe(setValue), []);
+  useEffect(() => (enabled ? subscribe(setValue) : undefined), [enabled]);
   return value;
 }
 

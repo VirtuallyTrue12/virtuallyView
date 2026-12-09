@@ -4,6 +4,9 @@ import { humanName, ONBOARDING_SERVICES, secretLabel, secretPlaceholder } from '
 
 type Step = 'welcome' | 'services' | 'folders' | 'done';
 
+// Detection also finds services this step does not list: "We found N" counts only the rows shown.
+const listed = (d: { adapter: string; reachable: boolean }) => d.reachable && ONBOARDING_SERVICES.some(s => s.adapter === d.adapter);
+
 interface ServiceState {
   status: 'idle' | 'connecting' | 'connected' | 'error';
   message?: string;
@@ -36,7 +39,7 @@ export default function OnboardingWizard({ onDone }: { onDone: () => void }) {
           next[service.adapter] = { url: hit?.url ?? service.url ?? '', key: '' };
         }
         setDrafts(next);
-        const found = detected.filter(d => d.reachable).length;
+        const found = detected.filter(listed).length;
         if (found > 0) {
           setDetectMsg(`We found ${found} service${found === 1 ? '' : 's'} on this computer and filled in the addresses.`);
         }
@@ -74,7 +77,7 @@ export default function OnboardingWizard({ onDone }: { onDone: () => void }) {
     setDetectMsg(null);
     try {
       const detected = await api.integrationsDetect();
-      const reachable = detected.filter(d => d.reachable);
+      const reachable = detected.filter(listed);
       setDrafts(prev => {
         const next = { ...prev };
         for (const hit of reachable) {
@@ -145,7 +148,6 @@ export default function OnboardingWizard({ onDone }: { onDone: () => void }) {
             </p>
             <div className="onboarding-actions">
               <button className="btn btn-primary" type="button" onClick={() => setStep('services')}>Get started</button>
-              <button className="btn btn-secondary" type="button" onClick={() => void finish()}>Skip for now</button>
             </div>
           </>
         )}
@@ -196,7 +198,7 @@ export default function OnboardingWizard({ onDone }: { onDone: () => void }) {
                     {!connected && state?.status === 'connecting' && (
                       <span className="onboarding-service-status">Connecting…</span>
                     )}
-                    <div className="onboarding-service-form">
+                    {!connected && <div className="onboarding-service-form">
                       <input
                         className="settings-input"
                         type="text"
@@ -214,9 +216,9 @@ export default function OnboardingWizard({ onDone }: { onDone: () => void }) {
                         aria-label={`${humanName(service.adapter)} ${secretLabel(service.adapter).toLowerCase()}`}
                       />
                       <button className="settings-button" type="button" onClick={() => void connect(service.adapter)} disabled={state?.status === 'connecting'}>
-                        {connected ? 'Connected' : state?.status === 'connecting' ? 'Connecting…' : 'Connect'}
+                        {state?.status === 'connecting' ? 'Connecting…' : 'Connect'}
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 );
               })}
@@ -263,7 +265,8 @@ export default function OnboardingWizard({ onDone }: { onDone: () => void }) {
           </>
         )}
 
-        {step !== 'done' && (
+        {/* The folders step has its own "Change later". */}
+        {(step === 'welcome' || step === 'services') && (
           <button className="onboarding-skip" type="button" onClick={() => void finish()}>
             Skip setup for now
           </button>

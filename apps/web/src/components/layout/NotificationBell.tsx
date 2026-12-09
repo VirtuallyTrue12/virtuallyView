@@ -57,14 +57,15 @@ function usePoll(fn: () => Promise<void>, ms: number) {
   }, [fn, ms]);
 }
 
-export function NotificationBell() {
+/** `kid`: a Kids profile has no requests or downloads (the server refuses both), so they are not asked for. */
+export function NotificationBell({ kid = false }: { kid?: boolean }) {
   const navigate = useNavigate();
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
   const [pulls, setPulls] = useState<PullStatus[]>([]);
   const [requests, setRequests] = useState<RequestItem[]>([]);
-  const downloads = useAllDownloads();
+  const downloads = useAllDownloads(!kid);
   const seen = useRef<Set<number> | null>(null);
   const lastStatus = useRef<Map<string, string> | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -85,6 +86,7 @@ export function NotificationBell() {
   }, []);
 
   const loadRequests = useCallback(async () => {
+    if (kid) return;
     try {
       const list = await api.requests();
       // Something asked for became ready (or could not be found): say so once, with a way straight to it.
@@ -98,7 +100,7 @@ export function NotificationBell() {
       lastStatus.current = new Map(list.map(r => [r.id, r.status]));
       setRequests(list.filter(r => ACTIVE.includes(r.status)));
     } catch { setRequests([]); }
-  }, [navigate]);
+  }, [kid, navigate]);
 
   usePoll(loadNotices, 20_000);
   usePoll(loadPulls, 4_000);

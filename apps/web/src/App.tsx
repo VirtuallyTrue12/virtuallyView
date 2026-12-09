@@ -124,6 +124,8 @@ export default function App() {
       setOnboarding({ loading: true, required: false });
       return;
     }
+    // A Kids profile never runs setup, and the server refuses it the question.
+    if (auth.user?.isKid) { setOnboarding({ loading: false, required: false }); return; }
     let cancelled = false;
     api.onboardingStatus()
       .then(status => {
@@ -133,7 +135,7 @@ export default function App() {
         if (!cancelled) setOnboarding({ loading: false, required: false });
       });
     return () => { cancelled = true; };
-  }, [auth?.authenticated]);
+  }, [auth?.authenticated, auth?.user?.isKid]);
 
   useEffect(() => {
     authedRef.current = auth?.authenticated === true;
@@ -267,7 +269,7 @@ export default function App() {
       </PageErrorBoundary>
       <footer className="app-footer">
         <span>virtuallyView</span>
-        <span><Link to="/requests">Requests</Link> · <Link to="/downloads">Downloads</Link> · <Link to="/settings">Settings</Link></span>
+        {!kid && <span><Link to="/requests">Requests</Link> · <Link to="/downloads">Downloads</Link> · <Link to="/settings">Settings</Link></span>}
       </footer>
       {auth.authenticated && <MobileTabs kid={kid} />}
       <Suspense fallback={null}>
