@@ -979,7 +979,7 @@ describe('music player', () => {
     })));
     await page.route('**/api/playlists', r => r.request().method() === 'GET' ? r.fulfill(json([])) : r.continue());
     await page.goto(base + '/albums/album-8');
-    const save = page.getByRole('button', { name: 'Save Song 30 to a playlist' });
+    const save = page.getByRole('button', { name: 'Save Song 30 to a playlist', exact: true });
     await save.scrollIntoViewIfNeeded();
     await save.click();
     await page.getByText('No playlists yet. Create one below.').waitFor();

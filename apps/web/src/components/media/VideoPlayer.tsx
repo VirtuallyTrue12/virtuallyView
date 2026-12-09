@@ -692,7 +692,12 @@ export default function VideoPlayer({
             setMenu(null);
             (opener ?? wrap).focus({ preventScroll: true });
           } else if (!shownRef.current && (dir || e.key === 'Enter' || e.key === ' ')) e.preventDefault(); // hidden: the first press only shows them
-          else if (dir) { e.preventDefault(); if (!moveFocusWithin(wrap, dir) && dir === 'up') wrap.focus({ preventScroll: true }); }
+          else if (dir) {
+            e.preventDefault();
+            // An open menu keeps the arrows between itself and its button (the seek bar is not the next stop up).
+            const scope = (menu && t.closest<HTMLElement>('.vp-menu-wrap')) || wrap;
+            if (!moveFocusWithin(scope, dir) && dir === 'up' && scope === wrap) wrap.focus({ preventScroll: true });
+          }
           else return;
           wake();
           return;
