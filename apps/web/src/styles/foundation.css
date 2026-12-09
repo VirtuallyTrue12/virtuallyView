@@ -397,6 +397,8 @@ select option { background: var(--color-background); color: var(--color-text-pri
 /* ---------- Fixed bars never cover the page ---------- */
 /* The music bar's height is published as --dock-bottom; the page leaves that much room plus a little air. */
 body.has-music-bar { padding-bottom: calc(var(--dock-bottom, 88px) + var(--spacing-md)); }
+/* Focus moved by a remote or the keyboard scrolls clear of it too, instead of settling behind the bar. */
+html { scroll-padding-bottom: calc(var(--dock-bottom, 0px) + var(--spacing-md)); }
 @media (max-width: 860px) { body.has-music-bar { padding-bottom: calc(var(--dock-bottom, 76px) - var(--tabbar-h, 0px) + var(--spacing-md)); } }
 
 /* ---------- Command palette ---------- */

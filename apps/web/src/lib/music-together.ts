@@ -145,12 +145,28 @@ export function useListenStream(code: string | null, onView: (view: ListenView) 
   endedRef.current = onEnded;
   useEffect(() => {
     if (!code) return;
-    const source = new EventSource(`/api/listen/${encodeURIComponent(code)}/events?client=${makeId()}`);
-    source.addEventListener('state', event => viewRef.current(JSON.parse((event as MessageEvent).data) as ListenView));
-    source.addEventListener('ended', () => { source.close(); endedRef.current(); });
-    // The browser retries on a dropped connection by itself. Only a refusal (not a member, or no such session) stops it.
-    source.onerror = () => { if (source.readyState === EventSource.CLOSED) endedRef.current(); };
-    return () => source.close();
+    let alive = true, retries = 0;
+    let source: EventSource | null = null;
+    const open = () => {
+      const es = new EventSource(`/api/listen/${encodeURIComponent(code)}/events?client=${makeId()}`);
+      source = es;
+      es.addEventListener('state', event => { retries = 0; viewRef.current(JSON.parse((event as MessageEvent).data) as ListenView); });
+      es.addEventListener('ended', () => { es.close(); endedRef.current(); });
+      // The browser retries a dropped connection by itself. A closed one is a refusal, or this page being left (opening
+      // another page by its address closes it too, and must not end the session): ask the server which before giving up.
+      es.onerror = () => {
+        if (es.readyState !== EventSource.CLOSED) return;
+        void call<ListenView>('GET', `/api/listen/${encodeURIComponent(code)}`).then(out => {
+          if (!alive) return;
+          const member = out.ok && out.data.members.some(m => m.userId === out.data.you);
+          // Unreachable is not ended: try again shortly. Three refusals in a row with no news in between end it.
+          if ((member || (!out.ok && out.status === 0)) && retries++ < 3) setTimeout(() => { if (alive) open(); }, member ? 0 : 3000);
+          else endedRef.current();
+        });
+      };
+    };
+    open();
+    return () => { alive = false; source?.close(); };
   }, [code]);
 }
 

@@ -86,6 +86,11 @@ async function directory<T>(path: string, ttlMs = 10 * 60_000): Promise<T> {
 }
 
 const clean = (value: string | undefined, max = 120) => (value ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max);
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+/** The directory's "The United States Of America" reads (and sorts) as "United States"; an unknown code keeps the directory's name. */
+export const countryName = (code: string | undefined, fallback: string) => {
+  try { const name = code && regionNames.of(code.toUpperCase()); return name && name !== code.toUpperCase() && name !== 'Unknown Region' ? name : fallback; } catch { return fallback; }
+};
 
 // Free hosting for do-it-yourself stations: almost always someone's automatic playlist, often named after a real
 // FM station it is not ("BIG 92.7 FM" on zeno.fm is a fan upload).
@@ -150,7 +155,7 @@ function toStation(raw: RawStation): Station | null {
   const kind = stationKind(raw);
   const homepage = /^https?:\/\//i.test(raw.homepage ?? '') ? clean(raw.homepage, 200) : undefined;
   return {
-    id, name: clean(raw.name) || 'Unnamed station', country: clean(raw.country, 60), countryCode: clean(raw.countrycode, 2).toUpperCase(),
+    id, name: clean(raw.name) || 'Unnamed station', country: countryName(raw.countrycode, clean(raw.country, 60)), countryCode: clean(raw.countrycode, 2).toUpperCase(),
     ...(clean(raw.state, 60) ? { state: clean(raw.state, 60) } : {}), ...(clean(raw.language, 60) ? { language: clean(raw.language, 60) } : {}),
     tags: clean(raw.tags, 200).split(',').map(t => t.trim()).filter(Boolean).slice(0, 4),
     ...(raw.codec ? { codec: clean(raw.codec, 12) } : {}), ...(raw.bitrate ? { bitrate: raw.bitrate } : {}), ...(homepage ? { homepage } : {}),
@@ -159,19 +164,21 @@ function toStation(raw: RawStation): Station | null {
   };
 }
 
+const directoryCountries = () => directory<Array<{ name: string; iso_3166_1: string; stationcount: number }>>('/json/countries?hidebroken=true', 6 * 3_600_000);
+
 export async function radioCountries(): Promise<RadioCountry[]> {
-  const rows = await directory<Array<{ name: string; iso_3166_1: string; stationcount: number }>>('/json/countries?hidebroken=true', 6 * 3_600_000);
-  return rows.filter(r => /^[A-Za-z]{2}$/.test(r.iso_3166_1 ?? '') && r.name?.trim() && r.iso_3166_1 !== 'XX' && r.stationcount > 0).map(r => ({ name: clean(r.name, 60), code: r.iso_3166_1.toUpperCase(), stations: r.stationcount })).sort((a, b) => a.name.localeCompare(b.name));
+  const rows = await directoryCountries();
+  return rows.filter(r => /^[A-Za-z]{2}$/.test(r.iso_3166_1 ?? '') && r.name?.trim() && r.iso_3166_1 !== 'XX' && r.stationcount > 0).map(r => ({ name: countryName(r.iso_3166_1, clean(r.name, 60)), code: r.iso_3166_1.toUpperCase(), stations: r.stationcount })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Regions of a country (states, provinces) that have stations. */
 export async function radioRegions(code: string): Promise<RadioCountry[]> {
   if (!/^[A-Za-z]{2}$/.test(code)) return [];
   const rows = await directory<Array<{ name: string; country: string; stationcount: number }>>(`/json/states?hidebroken=true`, 6 * 3_600_000);
-  const countries = await radioCountries();
-  const country = countries.find(c => c.code === code.toUpperCase());
-  if (!country) return [];
-  return Array.from(rows.filter(r => r.name && r.stationcount > 0 && r.country?.toLowerCase() === country.name.toLowerCase())
+  // Regions name their country the directory's way, so match on that name, not the one shown.
+  const country = (await directoryCountries()).find(c => c.iso_3166_1?.toUpperCase() === code.toUpperCase());
+  if (!country?.name) return [];
+  return Array.from(rows.filter(r => r.name && r.stationcount > 0 && r.country?.toLowerCase() === country.name.trim().toLowerCase())
     
     .reduce<Map<string, RadioCountry>>((acc, r) => {
       const key = clean(r.name, 60).toLowerCase();

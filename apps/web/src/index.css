@@ -3211,6 +3211,7 @@ body.has-music-bar { padding-bottom: 96px; }
   gap: var(--spacing-sm);
   max-width: 560px;
 }
+.playlist-picker:focus { outline: none; }
 
 .playlist-picker-head {
   display: flex;

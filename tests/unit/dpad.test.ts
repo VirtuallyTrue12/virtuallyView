@@ -42,6 +42,25 @@ describe('nearestInDirection', () => {
     expect(nearestInDirection(from, [{ item: 'before', box: box(120, 300) }], 'left')).toBe('before');
   });
 
+  it('does not take a control in the same row for one below or above it', () => {
+    // The artist page: a round More button (62 tall) beside My List (66 tall, its centre 5px lower), albums further down.
+    const more = { left: 1052, top: 677, right: 1114, bottom: 739 };
+    const items: Candidate<string>[] = [
+      { item: 'my list', box: { left: 867, top: 680, right: 1035, bottom: 746 } },
+      { item: 'album', box: { left: 991, top: 932, right: 1249, bottom: 1266 } },
+    ];
+    expect(nearestInDirection(more, items, 'down')).toBe('album');
+    expect(nearestInDirection(items[0]!.box, [{ item: 'more', box: more }], 'up')).toBeNull();
+    expect(nearestInDirection(items[0]!.box, [{ item: 'more', box: more }], 'right')).toBe('more');
+  });
+
+  it('moves from a focused dialog to the controls inside it', () => {
+    const sheet = { left: 0, top: 0, right: 1920, bottom: 1080 };
+    const items: Candidate<string>[] = [{ item: 'tab', box: box(1000, 200) }, { item: 'queue row', box: box(1000, 900) }];
+    expect(nearestInDirection(sheet, items, 'up')).toBe('tab');
+    expect(nearestInDirection(sheet, items, 'down')).toBe('queue row');
+  });
+
   it('returns null when nothing lies that way', () => {
     expect(nearestInDirection(from, [], 'down')).toBeNull();
   });

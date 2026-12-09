@@ -33,6 +33,14 @@ export function nearestInDirection<T>(from: Box, candidates: Candidate<T>[], dir
     const dy = cy - fy;
     const ahead = dir === 'right' ? dx > 0 : dir === 'left' ? dx < 0 : dir === 'down' ? dy > 0 : dy < 0;
     if (!ahead) continue;
+    // Side by side is not ahead: a round button a few pixels lower than the one beside it is in the same row, not
+    // below it. Overlapping by more than half the smaller size along the way of travel means side by side. Controls
+    // inside the focused box (a dialog that holds the focus itself) are not beside it.
+    const inside = box.left >= from.left && box.right <= from.right && box.top >= from.top && box.bottom <= from.bottom;
+    const across = dir === 'left' || dir === 'right';
+    const overlap = across ? Math.min(box.right, from.right) - Math.max(box.left, from.left) : Math.min(box.bottom, from.bottom) - Math.max(box.top, from.top);
+    const size = across ? Math.min(box.right - box.left, from.right - from.left) : Math.min(box.bottom - box.top, from.bottom - from.top);
+    if (!inside && overlap > size / 2) continue;
     const primary = dir === 'left' || dir === 'right' ? Math.abs(dx) : Math.abs(dy);
     const cross = dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx);
     const score = primary + 2 * cross;

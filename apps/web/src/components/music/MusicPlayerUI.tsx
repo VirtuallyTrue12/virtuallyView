@@ -304,7 +304,7 @@ function NowPlaying() {
 
   if (!entry) return null;
   return (
-    <div ref={sheetRef} tabIndex={-1} className={`np${expanded ? ' is-open' : ''}`} role="dialog" aria-label="Now playing" aria-hidden={!expanded} style={{ ['--np-tint' as string]: tint }}>
+    <div ref={sheetRef} tabIndex={-1} className={`np${expanded ? ' is-open' : ''}`} role="dialog" aria-modal={expanded} aria-label="Now playing" aria-hidden={!expanded} style={{ ['--np-tint' as string]: tint }}>
       <div className="np-glow" aria-hidden="true" />
       <div className="np-inner">
         <header className="np-top">
@@ -349,7 +349,8 @@ function NowPlaying() {
                 <button key={key} type="button" role="tab" aria-selected={tab === key} className={`np-tab${tab === key ? ' is-active' : ''}`} onClick={() => setTab(key)} tabIndex={expanded ? 0 : -1}>{label}</button>
               ))}
             </div>
-            <div className="np-panel-body" role="tabpanel">
+            {/* Keyed by tab: each tab opens at its top, not at the scroll the lyrics left behind. */}
+            <div key={tab} className="np-panel-body" role="tabpanel">
               {expanded && tab === 'queue' && <QueuePanel />}
               {expanded && tab === 'lyrics' && (
                 <LyricsPanel artist={entry.artistTitle} title={entry.track.title} album={entry.albumTitle} durationSeconds={entry.track.durationMs ? entry.track.durationMs / 1000 : (duration || undefined)} currentTime={currentTime} />
