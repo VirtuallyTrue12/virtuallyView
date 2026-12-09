@@ -1,10 +1,12 @@
 //! virtuallyView for the desktop. The window shows the connected server's own pages (always the
 //! same version as the server), the Rust side adds what a browser tab cannot: finding the server,
-//! films in mpv, a tray icon and the rest of the desktop integration.
+//! films in mpv, notifications, downloads and the rest of the desktop integration.
 
 mod bridge;
 mod config;
+mod notify;
 mod player;
+mod shell;
 
 use serde::Serialize;
 use std::time::Duration;
@@ -20,7 +22,11 @@ fn allow_server(app: &AppHandle, origin: &str) -> tauri::Result<()> {
             .window(MAIN)
             .permission("core:event:default")
             .permission("allow-play")
-            .permission("allow-disconnect"),
+            .permission("allow-disconnect")
+            .permission("allow-shortcut")
+            .permission("allow-notify")
+            // Only so the notification plugin's script in the page can read "granted".
+            .permission("notification:allow-is-permission-granted"),
     )
 }
 
@@ -46,9 +52,15 @@ fn state(app: AppHandle) -> State {
     }
 }
 
-/// Checks the address, remembers it and opens the server in the window.
+/// Checks the address, remembers it and opens the server in the window (at `back`, a page of that
+/// server, when coming back from the offline page).
 #[tauri::command]
-async fn connect(app: AppHandle, window: WebviewWindow, address: String) -> Result<String, String> {
+async fn connect(
+    app: AppHandle,
+    window: WebviewWindow,
+    address: String,
+    back: Option<String>,
+) -> Result<String, String> {
     let origin = config::normalize(&address)?;
     config::probe(&origin, Duration::from_secs(6)).await?;
     config::save(
@@ -59,26 +71,23 @@ async fn connect(app: AppHandle, window: WebviewWindow, address: String) -> Resu
     )?;
     allow_server(&app, &origin).map_err(|e| e.to_string())?;
     window
-        .navigate(url::Url::parse(&format!("{origin}/")).map_err(|e| e.to_string())?)
+        .navigate(shell::return_url(&origin, back.as_deref())?)
         .map_err(|e| e.to_string())?;
     Ok(origin)
 }
 
-/// Forgets the server and shows the connect page again.
+/// Shows the connect page to pick another server. The current one stays remembered (the page
+/// offers the way back to it) until another one connects.
 #[tauri::command]
-fn disconnect(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
-    config::save(&app, &config::Config::default())?;
+fn disconnect(window: WebviewWindow) -> Result<(), String> {
     let url = window.url().map_err(|e| e.to_string())?;
-    let local = url.join("/index.html").map_err(|e| e.to_string())?;
-    // From a server page, go back to the bundled page through the app's own origin.
-    let target = if url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") {
-        local
-    } else {
-        app_origin()
-            .join("/index.html")
-            .map_err(|e| e.to_string())?
-    };
-    window.navigate(target).map_err(|e| e.to_string())
+    // Already on the bundled page (a second click): it stays as it is, with its way back.
+    if shell::place(&url, None) != shell::Place::Web {
+        return Ok(());
+    }
+    window
+        .navigate(shell::connect_page(&url, false))
+        .map_err(|e| e.to_string())
 }
 
 /// The origin the bundled pages are served from on this platform.
@@ -138,7 +147,7 @@ where
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window(MAIN) {
                 let _ = w.unminimize();
@@ -147,15 +156,35 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Used from Rust only: the window decides what leaves the app, never a page.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             state,
             connect,
             disconnect,
             find_servers,
-            player::play
+            player::play,
+            shell::shortcut,
+            notify::notify
         ])
+        .on_menu_event(|app, event| {
+            if let Some(w) = app.get_webview_window(MAIN) {
+                let _ = shell::act(&w, event.id().as_ref());
+            }
+        });
+    // A menu bar only where desktop apps have one; elsewhere it would look dated next to the page.
+    if cfg!(target_os = "macos") {
+        builder = builder.menu(shell::menu);
+    }
+    builder
         .setup(|app| {
             let handle = app.handle().clone();
+            notify::on_click(&handle);
             let server = config::load(&handle).server;
             // A remembered server that answers opens straight away; otherwise the connect page explains.
             let start = match &server {
@@ -174,12 +203,22 @@ pub fn run() {
                 }
                 None => local_page(""),
             };
-            WebviewWindowBuilder::new(app, MAIN, start)
+            let (nav, new_window) = (handle.clone(), handle.clone());
+            let window = WebviewWindowBuilder::new(app, MAIN, start)
                 .title("virtuallyView")
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(480.0, 360.0)
-                .initialization_script(&bridge::script(player::mpv_path().is_some()))
+                .initialization_script(bridge::script(player::mpv_path().is_some()))
+                .initialization_script(shell::script())
+                .on_navigation(move |url| shell::on_navigation(&nav, url))
+                .on_new_window(move |url, _| shell::on_new_window(&new_window, url))
+                .on_page_load(|w, p| shell::on_page_load(&w, p.url(), p.event()))
+                .on_download(|w, event| shell::on_download(&w, event))
+                .on_document_title_changed(|w, title| {
+                    let _ = w.set_title(&shell::window_title(&title));
+                })
                 .build()?;
+            window.set_zoom(shell::saved_zoom(&handle))?;
             Ok(())
         })
         .run(tauri::generate_context!())

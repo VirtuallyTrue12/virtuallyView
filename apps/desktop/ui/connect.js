@@ -1,17 +1,43 @@
-// The bundled connect page: pick a server, or retry one that did not answer.
+// The bundled connect page: pick a server, go back to the one you were using, or wait for one that
+// did not answer (`?offline=1`: it is tried again every 10 seconds and opens by itself).
 (function () {
   var invoke = function (cmd, args) { return window.__TAURI_INTERNALS__.invoke(cmd, args || {}); };
   var $ = function (id) { return document.getElementById(id); };
-  var status = function (text, bad) { $('status').textContent = text; $('status').className = 'status' + (bad ? ' bad' : ''); };
-  var busy = function (on) { $('connect').disabled = on; $('find').disabled = on; };
+  var params = new URLSearchParams(location.search);
+  var offline = params.get('offline') === '1';
+  var remembered = null, pending = false;
 
-  function connect(address) {
-    busy(true);
-    status('Connecting…');
-    invoke('connect', { address: address }).catch(function (err) { busy(false); status(String(err), true); });
+  function status(text, bad) {
+    $('status').textContent = text;
+    $('status').className = 'status' + (bad ? ' bad' : '');
+    $('address').setAttribute('aria-invalid', bad ? 'true' : 'false');
+  }
+  function busy(on) {
+    pending = on;
+    ['connect', 'back', 'find'].forEach(function (id) { $(id).disabled = on; });
   }
 
-  $('form').addEventListener('submit', function (e) { e.preventDefault(); connect($('address').value); });
+  // `quiet` is the automatic retry: no "Connecting…", and a miss is not an error.
+  function connect(address, quiet) {
+    busy(true);
+    if (!quiet) status('Connecting…');
+    // The remembered server opens at the page the window was on.
+    var back = address === remembered ? params.get('back') : null;
+    invoke('connect', { address: address, back: back }).catch(function (err) {
+      busy(false);
+      if (quiet) status('Still not answering. The next try is in 10 seconds.');
+      else { status(String(err), true); $('address').focus(); }
+    });
+  }
+
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var address = $('address').value.trim();
+    if (!address) { status('Enter the address of your server, for example http://192.168.1.10:3000.', true); $('address').focus(); return; }
+    connect(address);
+  });
+
+  $('back').addEventListener('click', function () { connect(remembered); });
 
   $('find').addEventListener('click', function () {
     busy(true);
@@ -30,17 +56,28 @@
         li.appendChild(b);
         $('found').appendChild(li);
       });
+      $('found').querySelector('button').focus();
     }).catch(function (err) { busy(false); status(String(err), true); });
   });
 
   invoke('state').then(function (s) {
+    remembered = s.server;
     $('foot').textContent = 'virtuallyView for the desktop ' + s.version + (s.mpv ? '' : ' · mpv is not installed, so films play in the app\'s own player');
-    var offline = /offline=1/.test(location.search);
-    if (s.server) $('address').value = s.server;
-    if (offline && s.server) {
+    if (!s.server) { $('address').focus(); return; }
+    $('address').value = s.server;
+    if (offline) {
       $('heading').textContent = 'Your server is not answering';
-      $('lead').textContent = s.server + ' did not answer. Check that it is on, then try again, or connect to another server.';
+      $('lead').textContent = s.server + ' did not answer. Check that it is on: the app tries again every 10 seconds and opens it as soon as it answers.';
       $('connect').textContent = 'Try again';
+      setInterval(function () { if (!pending) connect(s.server, true); }, 10000);
+      $('connect').focus();
+    } else {
+      $('heading').textContent = 'Connect to another server';
+      $('lead').textContent = 'Enter the address of another virtuallyView server, find one on your network, or go back to the one you were using.';
+      $('back').textContent = 'Back to ' + s.server.replace(/^https?:\/\//, '');
+      $('back').hidden = false;
+      $('address').focus();
+      $('address').select();
     }
   });
 })();

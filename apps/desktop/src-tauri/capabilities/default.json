@@ -10,6 +10,8 @@
     "allow-state",
     "allow-connect",
     "allow-disconnect",
-    "allow-find-servers"
+    "allow-find-servers",
+    "allow-shortcut",
+    "notification:allow-is-permission-granted"
   ]
 }

@@ -221,6 +221,40 @@ describe('notifications and backup', () => {
     expect(res.status()).toBe(200);
     expect((await res.body()).length).toBeGreaterThan(200);
   });
+
+  it('in the desktop app, new bell items become native notifications (not on first load, never twice) and the account menu can switch server', async () => {
+    await page.locator('.user-menu-button').click();
+    expect(await page.getByRole('menuitem', { name: 'Switch server' }).count()).toBe(0);
+    await page.keyboard.press('Escape');
+    const app = await ctx.newPage();
+    await app.addInitScript(() => {
+      const w = window as unknown as { VVDesktop: unknown; __calls: unknown[][] };
+      w.__calls = [];
+      w.VVDesktop = {
+        version: 'test',
+        invoke: (cmd: string, args?: unknown) => { w.__calls.push([cmd, args]); return Promise.resolve(null); },
+        notify: (title: string, body: string, link: string) => { w.__calls.push(['notify', title, body, link]); return Promise.resolve(true); }
+      };
+    });
+    const firstLoad = app.waitForResponse(r => r.url().endsWith('/api/notifications'));
+    await app.goto(base + '/');
+    await firstLoad;
+    await app.waitForTimeout(500);
+    const calls = () => app.evaluate(() => (window as unknown as { __calls: unknown[][] }).__calls);
+    // Unread items already there (earlier backups) are not announced.
+    expect(await calls()).toEqual([]);
+    await ctx.request.post(`${base}/api/backup`);
+    await app.evaluate(() => window.dispatchEvent(new Event('vv-refresh')));
+    await app.waitForFunction(() => (window as unknown as { __calls: unknown[][] }).__calls.length === 1);
+    expect((await calls())[0]).toEqual(['notify', 'Backup created', expect.stringMatching(/^virtuallyview-.*\.tar\.gz$/), '/settings?cat=backup']);
+    await app.evaluate(() => window.dispatchEvent(new Event('vv-refresh')));
+    await app.waitForTimeout(1500);
+    expect((await calls()).length).toBe(1);
+    await app.locator('.user-menu-button').click();
+    await app.getByRole('menuitem', { name: 'Switch server' }).click();
+    expect((await calls())[1]?.[0]).toBe('disconnect');
+    await app.close();
+  });
 });
 
 describe('video conversion hardware', () => {

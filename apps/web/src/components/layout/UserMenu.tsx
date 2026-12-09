@@ -4,7 +4,7 @@ import type { AuthUser } from '../../lib/api';
 import { SvgIcon } from '../ui/SvgIcon';
 import { Avatar } from '../ui/Avatar';
 
-/** Account button in the top bar: who is signed in, account and appearance links, sign out. */
+/** Account button in the top bar: who is signed in, account and appearance links, another server (desktop app), sign out. */
 export function UserMenu({ user, onSignOut }: { user: AuthUser; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -36,6 +36,7 @@ export function UserMenu({ user, onSignOut }: { user: AuthUser; onSignOut: () =>
           <Link role="menuitem" to="/account" onClick={() => setOpen(false)}>Account</Link>
           {!user.isKid && <Link role="menuitem" to="/themes" onClick={() => setOpen(false)}>Appearance</Link>}
           {user.role === 'admin' && <Link role="menuitem" to="/settings?cat=users" onClick={() => setOpen(false)}>Manage users</Link>}
+          {window.VVDesktop && <button role="menuitem" type="button" onClick={() => { setOpen(false); window.VVDesktop?.invoke('disconnect').catch(() => {}); }}>Switch server</button>}
           <button role="menuitem" type="button" className="user-menu-signout" onClick={() => { setOpen(false); onSignOut(); }}>Sign out</button>
         </div>
       )}
