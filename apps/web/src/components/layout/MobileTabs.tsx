@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { Dialog } from '../ui/Dialog';
 import { forViewer } from '../kids/kids-rules';
 import { SvgIcon, type IconName } from '../ui/SvgIcon';
+import { partOf } from './Navigation';
 
 const TABS: Array<{ to: string; label: string; icon: IconName; end?: boolean }> = [
   { to: '/', label: 'Home', icon: 'home', end: true },
@@ -49,7 +50,7 @@ export function MobileTabs({ kid }: { kid?: boolean }) {
     <>
       <nav className="tabs" ref={bar} aria-label="Main">
         {TABS.map(t => (
-          <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `tab${isActive ? ' is-active' : ''}`}>
+          <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `tab${isActive || partOf(t.to, pathname) ? ' is-active' : ''}`}>
             <SvgIcon name={t.icon} size={22} /><span>{t.label}</span>
           </NavLink>
         ))}

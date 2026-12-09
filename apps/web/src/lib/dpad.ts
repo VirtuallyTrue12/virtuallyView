@@ -41,6 +41,15 @@ export function nearestInDirection<T>(from: Box, candidates: Candidate<T>[], dir
     const level = across ? box.top < from.bottom && box.bottom > from.top : box.left < from.right && box.right > from.left;
     const past = dir === 'right' ? box.left > fx : dir === 'left' ? box.right < fx : dir === 'down' ? box.top > fy : box.bottom < fy;
     if (!ahead || !(level || past)) continue;
+    // Side by side is not ahead: a round button a few pixels lower than the one beside it is in the same row, not
+    // below it. Overlapping by more than half the smaller size along the way of travel means side by side. Controls
+    // inside the focused box (a dialog that holds the focus itself), or around it (a card under its small remove button),
+    // are not beside it.
+    const contains = (o: Box, i: Box) => i.left >= o.left && i.right <= o.right && i.top >= o.top && i.bottom <= o.bottom;
+    const inside = contains(from, box) || contains(box, from);
+    const overlap = across ? Math.min(box.right, from.right) - Math.max(box.left, from.left) : Math.min(box.bottom, from.bottom) - Math.max(box.top, from.top);
+    const size = across ? Math.min(box.right - box.left, from.right - from.left) : Math.min(box.bottom - box.top, from.bottom - from.top);
+    if (!inside && overlap > size / 2) continue;
     const primary = across ? Math.abs(dx) : Math.abs(dy);
     // Sideways it is the gap to the candidate's nearest edge: a wide control straight below (an episode row) is in
     // line even though its centre is far to the side. Measured centre to centre, Down skipped every episode.

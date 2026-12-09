@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type PlaylistItem, type PlaylistTrack } from '../../lib/api';
 import { SvgIcon } from '../ui/SvgIcon';
 
@@ -19,6 +19,9 @@ export default function PlaylistPicker({ tracks, title, onClose, onSaved }: Prop
   const [name, setName] = useState('');
   const [saving, setSaving] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  // Opened from a track far down the list, the panel would appear unseen above it: bring it (and focus) to it.
+  useEffect(() => { panel.current?.focus(); }, [title]);
 
   useEffect(() => {
     api.playlists()
@@ -61,7 +64,7 @@ export default function PlaylistPicker({ tracks, title, onClose, onSaved }: Prop
   };
 
   return (
-    <div className="playlist-picker">
+    <div ref={panel} tabIndex={-1} className="playlist-picker" role="region" aria-label="Save to playlist">
       <div className="playlist-picker-head">
         <span className="playlist-picker-title">Save to playlist</span>
         <span className="playlist-picker-sub">{title}</span>

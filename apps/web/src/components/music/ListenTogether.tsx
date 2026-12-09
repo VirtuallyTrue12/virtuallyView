@@ -59,7 +59,7 @@ export default function ListenTogether() {
           <span>Everyone can control <small>skip, pause and reorder, not just you</small></span>
         </button>
       ) : (
-        <p className="together-help">{listen.everyoneControl ? 'Everyone here can skip, pause and reorder.' : 'The host controls playback. You can add songs from any album with its + button.'}</p>
+        <p className="together-help">{listen.everyoneControl ? 'Everyone here can skip, pause and reorder.' : 'The host controls playback. You can add songs from any album with a track\'s Add to queue button.'}</p>
       )}
 
       <button type="button" className="btn btn-secondary btn-sm together-leave" onClick={leaveListen}>Leave session</button>

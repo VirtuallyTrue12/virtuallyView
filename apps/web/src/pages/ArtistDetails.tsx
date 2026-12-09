@@ -288,7 +288,7 @@ export default function ArtistDetails() {
           </Dialog>
 
           <Dialog open={dialog === 'upgrade'} onClose={() => setDialog(null)} title="Upgrade quality">
-            <UpgradeQuality artistId={artist.id} />
+            <UpgradeQuality artistId={artist.id} onClose={() => setDialog(null)} />
           </Dialog>
 
           <Dialog open={dialog === 'youtube'} onClose={() => setDialog(null)} title={`Concerts and videos: ${artist.title}`} wide>

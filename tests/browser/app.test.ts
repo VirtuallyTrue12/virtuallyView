@@ -833,6 +833,11 @@ describe('upgrade music quality', () => {
     await page.goto(base + '/music/lidarr-3');
     await page.getByRole('button', { name: 'More for this artist' }).click();
     await page.getByRole('menuitem', { name: 'Upgrade quality' }).click();
+    // "Not now" closes the dialog instead of leaving a lone "Upgrade quality" button in it.
+    await page.getByRole('button', { name: 'Not now' }).click();
+    await page.locator('.upgrade-quality').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'More for this artist' }).click();
+    await page.getByRole('menuitem', { name: 'Upgrade quality' }).click();
     expect(await page.locator('.upgrade-quality-confirm').innerText()).toMatch(/can take some time/i);
     await page.getByRole('button', { name: 'Start upgrade' }).click();
     await page.waitForSelector('.upgrade-quality .notice--ok');
@@ -872,8 +877,12 @@ describe('music player', () => {
 
     await page.goto(base + '/albums/album-7');
     await page.locator('.album-track-row').first().waitFor();
+    // An album is part of Music: the top bar says so.
+    expect(await page.locator('.nav-links .nav-link.active').innerText()).toBe('Music');
     await page.getByRole('button', { name: /play album|play all|play/i }).first().click();
     await page.waitForSelector('.mp .mp-play');
+    // Focus moved by a remote or the keyboard stops above the bar, not behind it.
+    await page.waitForFunction(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) >= innerHeight - document.querySelector('.mp')!.getBoundingClientRect().top);
     if (shots) await page.screenshot({ path: `${shots}/player-mini.png` });
 
     // The bar moves on its own, without waiting for a page update.
@@ -934,6 +943,13 @@ describe('music player', () => {
     expect(await page.locator('.eq2-band').nth(1).locator('.eq2-gain').textContent()).toBe('+5 dB');
     await page.getByRole('tab', { name: 'Mix' }).click();
     await page.getByLabel('Crossfade seconds').waitFor();
+    // A tab opens at its top, not at the scroll the previous tab (often the lyrics) left behind.
+    await page.getByRole('tab', { name: 'Visuals' }).click();
+    await page.locator('.np-panel-body').evaluate(el => { el.scrollTop = 400; });
+    expect(await page.locator('.np-panel-body').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    await page.getByRole('tab', { name: 'Equalizer' }).click();
+    await page.waitForSelector('.eq2');
+    expect(await page.locator('.np-panel-body').evaluate(el => el.scrollTop)).toBe(0);
     await page.getByRole('tab', { name: 'Lyrics' }).click();
     await page.getByText('No lyrics found for this track.').waitFor();
     if (shots) await page.screenshot({ path: `${shots}/player-lyrics.png` });
@@ -955,6 +971,48 @@ describe('music player', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     expect(errors).toEqual([]);
   }, 90_000);
+
+  it('saving a track far down an album brings the playlist picker into view and focus', async () => {
+    await page.route('**/api/albums/album-8', r => r.fulfill(json({
+      album: { id: 8, title: 'Long Player', artistTitle: 'Linkin Park', artwork: {}, releaseDate: '2003-03-25' },
+      tracks: Array.from({ length: 30 }, (_, i) => ({ id: 100 + i, title: `Song ${i + 1}`, albumId: 8, trackNumber: String(i + 1), durationMs: 40_000, hasFile: true }))
+    })));
+    await page.route('**/api/playlists', r => r.request().method() === 'GET' ? r.fulfill(json([])) : r.continue());
+    await page.goto(base + '/albums/album-8');
+    const save = page.getByRole('button', { name: 'Save Song 30 to a playlist' });
+    await save.scrollIntoViewIfNeeded();
+    await save.click();
+    await page.getByText('No playlists yet. Create one below.').waitFor();
+    expect(await page.evaluate(() => document.activeElement?.classList.contains('playlist-picker'))).toBe(true);
+    const box = (await page.getByRole('region', { name: 'Save to playlist' }).boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeLessThan(800);
+    await page.unroute('**/api/albums/album-8');
+    await page.unroute('**/api/playlists');
+  });
+
+  it('on a TV, Back closes Now Playing without also leaving the page, and the remote moves inside it', async () => {
+    await page.route('**/api/albums/album-9', r => r.fulfill(json({
+      album: { id: 9, title: 'Hybrid Theory', artistTitle: 'Linkin Park', artwork: {}, releaseDate: '2000-10-24' },
+      tracks: [1, 2].map(n => ({ id: 200 + n, title: `Track ${n}`, albumId: 9, trackNumber: String(n), durationMs: 40_000, hasFile: true }))
+    })));
+    await page.route('**/api/music/stream/*', r => r.fulfill({ status: 200, headers: { 'Content-Type': 'audio/wav', 'Accept-Ranges': 'bytes' }, body: wav }));
+    await page.goto(base + '/albums/album-9');
+    await page.getByRole('button', { name: /play album/i }).click();
+    await page.waitForSelector('.mp .mp-play');
+    await page.evaluate(() => document.documentElement.classList.add('tv'));
+    await page.locator('.mp-now').click();
+    await page.waitForSelector('.np.is-open');
+    await page.locator('.np').focus();
+    await page.keyboard.press('ArrowUp');
+    expect(await page.evaluate(() => { const np = document.querySelector('.np')!; return np !== document.activeElement && np.contains(document.activeElement); })).toBe(true);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.np:not(.is-open)');
+    await page.waitForTimeout(300);
+    expect(new URL(page.url()).pathname).toBe('/albums/album-9');
+    await page.evaluate(() => document.documentElement.classList.remove('tv'));
+    await page.unroute('**/api/albums/album-9');
+  });
 });
 
 describe('concerts from YouTube', () => {
@@ -2276,6 +2334,51 @@ describe('listen together and play on another device', () => {
     expect(commands).toHaveLength(1);
     expect(commands[0]).toMatchObject({ type: 'load', index: 0, playing: true });
     expect((commands[0] as { queue: unknown[] }).queue).toHaveLength(2);
+  });
+
+  it('a guest joining by link is told to use Add to queue; a wrong code has a way back to Music', async () => {
+    const now = Date.now();
+    const guest = { code: 'GUEST1', host: 'owner', everyoneControl: false, members: [{ userId: 'owner', name: 'owner', host: true }, { userId: 'friend', name: 'friend', host: false }], queue, index: 0, playing: false, position: 0, updatedAt: now, seq: 1, serverNow: now, you: 'friend', youAreHost: false, canControl: false, canAdd: true };
+    await page.route('**/api/listen/GUEST1/join', r => r.fulfill(json(guest)));
+    await page.route('**/api/listen/GUEST1/events*', r => r.fulfill({ status: 200, contentType: 'text/event-stream', body: `event: state\ndata: ${JSON.stringify(guest)}\n\n` }));
+    await page.route('**/api/listen/GUEST1/leave', r => r.fulfill(json({ ok: true })));
+    await page.route('**/api/listen/NOSUCH/join', r => r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'That listening session has ended or the code is wrong.' }) }));
+    // Leave the session the first test started, so this page joins only the one in its link.
+    await page.evaluate(() => sessionStorage.removeItem('vv-listen-code'));
+    await page.goto(base + '/music/together/GUEST1');
+    await page.getByText('Listening now (2)').waitFor();
+    expect(await page.locator('.together-help').innerText()).toContain('Add to queue');
+    await page.getByRole('button', { name: 'Leave session' }).click();
+    await page.goto(base + '/music/together/NOSUCH');
+    await page.getByRole('alert').filter({ hasText: 'code is wrong' }).waitFor();
+    await page.getByRole('button', { name: 'Music', exact: true }).click();
+    await page.waitForURL(/\/music$/);
+    await page.unroute('**/api/listen/GUEST1/**');
+  });
+
+  it('a cut session stream (opening another page by its address cuts it) reconnects while you are a member, and ends only when you are not', async () => {
+    const now = Date.now();
+    const view = { code: 'GUEST2', host: 'owner', everyoneControl: false, members: [{ userId: 'owner', name: 'owner', host: true }, { userId: 'friend', name: 'friend', host: false }], queue, index: 0, playing: false, position: 0, updatedAt: now, seq: 1, serverNow: now, you: 'friend', youAreHost: false, canControl: false, canAdd: true };
+    let streams = 0, member = true;
+    await page.route('**/api/listen/GUEST2/join', r => r.fulfill(json(view)));
+    await page.route('**/api/listen/GUEST2', r => member ? r.fulfill(json(view)) : r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'That listening session has ended or the code is wrong.' }) }));
+    await page.route('**/api/listen/GUEST2/events*', r => {
+      streams++;
+      if (streams === 1 || !member) return r.fulfill({ status: 403, contentType: 'application/json', body: '{}' });
+      return r.fulfill({ status: 200, contentType: 'text/event-stream', body: `retry: 300\nevent: state\ndata: ${JSON.stringify(view)}\n\n` });
+    });
+    await page.evaluate(() => sessionStorage.removeItem('vv-listen-code'));
+    await page.goto(base + '/music/together/GUEST2');
+    await page.getByText('Listening now (2)').waitFor();
+    for (let i = 0; i < 50 && streams < 3; i++) await page.waitForTimeout(100);
+    expect(streams).toBeGreaterThanOrEqual(3);
+    expect(await page.getByText('The listening session has ended.').count()).toBe(0);
+    expect(await page.evaluate(() => sessionStorage.getItem('vv-listen-code'))).toBe('GUEST2');
+    member = false;
+    await page.getByText('The listening session has ended.').first().waitFor();
+    expect(await page.evaluate(() => sessionStorage.getItem('vv-listen-code'))).toBeNull();
+    await page.unroute('**/api/listen/GUEST2/**');
+    await page.unroute('**/api/listen/GUEST2');
   });
 });
 

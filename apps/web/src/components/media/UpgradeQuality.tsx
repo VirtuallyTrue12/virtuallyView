@@ -7,7 +7,7 @@ import { api } from '../../lib/api';
  * artist to the Best available profile (lossless where it exists) and searches
  * again. The person is told up front that it can take a while.
  */
-export function UpgradeQuality({ artistId }: { artistId: string }) {
+export function UpgradeQuality({ artistId, onClose }: { artistId: string; onClose?: () => void }) {
   // Shown inside its own dialog, so it opens straight on the explanation.
   const [step, setStep] = useState<'idle' | 'confirm' | 'working' | 'done'>('confirm');
   const [note, setNote] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
@@ -39,7 +39,7 @@ export function UpgradeQuality({ artistId }: { artistId: string }) {
           <p>Look for better copies of this artist's music (lossless, such as FLAC, where it exists). <strong>This can take some time</strong> to search for and download. Nothing is replaced unless a better copy is found.</p>
           <div className="upgrade-quality-actions">
             <button type="button" className="btn btn-primary btn-sm" onClick={() => void start()}>Start upgrade</button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStep('idle')}>Not now</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => (onClose ? onClose() : setStep('idle'))}>Not now</button>
           </div>
         </div>
       )}

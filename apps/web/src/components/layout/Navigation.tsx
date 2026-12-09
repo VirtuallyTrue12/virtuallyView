@@ -22,6 +22,9 @@ const LINKS = [
   { to: '/downloads', label: 'Downloads' }
 ];
 
+/** Album and playlist pages belong to Music, though their addresses do not start with /music. */
+export const partOf = (to: string, pathname: string) => to === '/music' && /^\/(albums|playlists)\//.test(pathname);
+
 // Less used pages live under one menu so the bar stays readable.
 const MORE = [
   { to: '/books', label: 'Books' },
@@ -175,8 +178,9 @@ function useSidebarLayout(): boolean {
 }
 
 function SideLink({ to, label, icon }: { to: string; label: string; icon: IconName }) {
+  const { pathname } = useLocation();
   return (
-    <NavLink to={to} end={to === '/'} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}>
+    <NavLink to={to} end={to === '/'} className={({ isActive }) => `side-link${isActive || partOf(to, pathname) ? ' active' : ''}`}>
       <SvgIcon name={icon} size={20} /> <span>{label}</span>
     </NavLink>
   );
@@ -219,6 +223,7 @@ function TopBar({ user, onSignOut, onRefresh }: { user?: AuthUser | null; onSign
   const links = forViewer(LINKS, user?.isKid);
   const more = forViewer(MORE, user?.isKid);
   const fit = useFittingLinks(nav, brand, tools, measure, links.length);
+  const { pathname } = useLocation();
   return (
     <nav className="nav" aria-label="Primary" ref={nav}>
       <NavLink to="/" className="nav-brand" ref={brand}>
@@ -231,7 +236,7 @@ function TopBar({ user, onSignOut, onRefresh }: { user?: AuthUser | null; onSign
             key={link.to}
             to={link.to}
             end={link.to === '/'}
-            className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+            className={({ isActive }) => `nav-link${isActive || partOf(link.to, pathname) ? ' active' : ''}`}
           >
             {link.label}
           </NavLink>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stationKind } from '../../apps/server/src/services/radio';
+import { countryName, stationKind } from '../../apps/server/src/services/radio';
 import { cleanTitle } from '../../apps/server/src/routes/lyrics';
 
 describe('live broadcast or fan playlist', () => {
@@ -45,5 +45,19 @@ describe('lyrics title matching', () => {
     expect(cleanTitle('Bandit ft. YoungBoy Never Broke Again')).toBe('Bandit');
     expect(cleanTitle('Hide [with Seezyn]')).toBe('Hide');
     expect(cleanTitle('Righteous')).toBe('Righteous');
+  });
+});
+
+describe('radio country names', () => {
+  it('shows the everyday name, so the list reads and sorts the way people look for it', () => {
+    expect(countryName('US', 'The United States Of America')).toBe('United States');
+    expect(countryName('nl', 'The Netherlands')).toBe('Netherlands');
+    expect(countryName('GB', 'The United Kingdom Of Great Britain And Northern Ireland')).toBe('United Kingdom');
+  });
+
+  it("keeps the directory's name for a code it cannot name", () => {
+    expect(countryName('ZZ', 'Somewhere')).toBe('Somewhere');
+    expect(countryName(undefined, 'Somewhere')).toBe('Somewhere');
+    expect(countryName('not a code', 'Somewhere')).toBe('Somewhere');
   });
 });
