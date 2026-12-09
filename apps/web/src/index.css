@@ -4387,6 +4387,9 @@ body.is-watching { --dock-bottom: 0px; }
 body.is-watching .player-topbar { display: none; }
 body.is-watching .player-stage { padding: 0; margin: 0; width: 100%; height: 100vh; max-height: 100vh; display: block; }
 body.is-watching .player .vp { width: 100%; height: 100vh; max-height: none; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+/* A TV zooms the page (--tv-zoom) and vh with it: divided back out, the film fits the screen with its controls on it. */
+html.tv body.is-watching .player-hero { min-height: 0; }
+html.tv body.is-watching .player-stage, html.tv body.is-watching .player .vp { height: calc(100vh / var(--tv-zoom, 1)); max-height: none; }
 
 /* Toasts */
 .toaster { position: fixed; right: 20px; bottom: calc(20px + var(--dock-bottom, 0px)); z-index: 2000; display: grid; gap: 8px; justify-items: end; pointer-events: none; }

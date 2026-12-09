@@ -17,8 +17,8 @@ const KEYS: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'down', Arro
 
 /**
  * The candidate that is nearest to `from` in `dir`. Only candidates that lie ahead of
- * `from` count. Distance along the direction counts in full, and sideways distance
- * counts twice, so a control in the same row beats one far off to the side.
+ * `from` count. Distance along the direction counts in full, and sideways distance (to the candidate's nearest
+ * edge) counts twice, so a control in the same row beats one far off to the side.
  * Pure, so it can be tested without a browser.
  */
 export function nearestInDirection<T>(from: Box, candidates: Candidate<T>[], dir: Direction): T | null {
@@ -31,14 +31,20 @@ export function nearestInDirection<T>(from: Box, candidates: Candidate<T>[], dir
     const cy = (box.top + box.bottom) / 2;
     const dx = cx - fx;
     const dy = cy - fy;
-    const ahead = dir === 'right' ? dx > 0 : dir === 'left' ? dx < 0 : dir === 'down' ? dy > 0 : dy < 0;
+    // Past a quarter of the smaller one, not a pixel: a neighbour in the same row that sits a pixel lower (or a
+    // focused card that grew) is not "below" it, and Down went back and forth between two faces in the cast.
+    const across = dir === 'left' || dir === 'right';
+    const slack = (across ? Math.min(from.right - from.left, box.right - box.left) : Math.min(from.bottom - from.top, box.bottom - box.top)) / 4;
+    const ahead = dir === 'right' ? dx > slack : dir === 'left' ? dx < -slack : dir === 'down' ? dy > slack : dy < -slack;
     // A control off to the side (a link under a row of buttons) only counts once its near edge is past this one's middle,
     // or Right from the first button would jump down to the link instead of across to the next button.
-    const level = dir === 'left' || dir === 'right' ? box.top < from.bottom && box.bottom > from.top : box.left < from.right && box.right > from.left;
+    const level = across ? box.top < from.bottom && box.bottom > from.top : box.left < from.right && box.right > from.left;
     const past = dir === 'right' ? box.left > fx : dir === 'left' ? box.right < fx : dir === 'down' ? box.top > fy : box.bottom < fy;
     if (!ahead || !(level || past)) continue;
-    const primary = dir === 'left' || dir === 'right' ? Math.abs(dx) : Math.abs(dy);
-    const cross = dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx);
+    const primary = across ? Math.abs(dx) : Math.abs(dy);
+    // Sideways it is the gap to the candidate's nearest edge: a wide control straight below (an episode row) is in
+    // line even though its centre is far to the side. Measured centre to centre, Down skipped every episode.
+    const cross = across ? Math.max(0, box.top - fy, fy - box.bottom) : Math.max(0, box.left - fx, fx - box.right);
     const score = primary + 2 * cross;
     if (score < bestScore) { bestScore = score; best = item; }
   }
@@ -47,8 +53,8 @@ export function nearestInDirection<T>(from: Box, candidates: Candidate<T>[], dir
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 // Links and buttons marked tabindex=-1 are duplicates of another control (a card's title link): not remote stops.
-// The row scroll arrows are skipped too: focus already scrolls a row as the remote moves along it.
-const SKIP = '[tabindex="-1"], .sr-arrow';
+// The row scroll arrows (both kinds) are skipped too: focus already scrolls a row as the remote moves along it.
+const SKIP = '[tabindex="-1"], .sr-arrow, .rail-arrow';
 // Not select: Left and Right silently changed its value instead of moving on, and Back could never leave it.
 const TEXT_ENTRY = 'input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="password"], input[type="number"], input[type="tel"], textarea, [contenteditable="true"]';
 

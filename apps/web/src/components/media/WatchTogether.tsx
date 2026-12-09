@@ -18,6 +18,14 @@ export default function WatchTogether({ title, code, party }: { title: string; c
   const [seen, setSeen] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
 
+  // The other parameters stay ("Play from the start"): dropping one reloaded the film at the saved position.
+  const withParty = (party: string | null) => {
+    const params = new URLSearchParams(location.search);
+    if (party) params.set('party', party); else params.delete('party');
+    const query = params.toString();
+    return query ? `${location.pathname}?${query}` : location.pathname;
+  };
+
   const start = async () => {
     setBusy(true);
     setError('');
@@ -27,7 +35,7 @@ export default function WatchTogether({ title, code, party }: { title: string; c
       });
       const data = (await res.json()) as { code?: string; message?: string };
       if (!res.ok || !data.code) throw new Error(data.message ?? 'Could not start a watch party.');
-      navigate(`${location.pathname}?party=${data.code}`, { replace: true });
+      navigate(withParty(data.code), { replace: true });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -35,7 +43,7 @@ export default function WatchTogether({ title, code, party }: { title: string; c
     }
   };
 
-  const leave = () => navigate(location.pathname, { replace: true });
+  const leave = () => navigate(withParty(null), { replace: true });
   const link = code ? `${window.location.origin}/party/${code}` : '';
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked: the link is shown */ }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 
 /** An invite link: look the room up, then open the player with the party attached. */
 export default function PartyJoin() {
@@ -19,5 +19,14 @@ export default function PartyJoin() {
   }, [code]);
 
   if (target) return <Navigate to={target} replace />;
-  return <main className="page">{error ? <div className="error-state" role="alert">{error}</div> : <div className="loading-state">Joining the watch party...</div>}</main>;
+  return (
+    <main className="page">
+      {error ? (
+        <div className="error-state" role="alert">
+          <p>{error}</p>
+          <Link to="/" className="btn btn-secondary" style={{ alignSelf: 'flex-start', marginTop: 'var(--spacing-md)' }}>Back to Home</Link>
+        </div>
+      ) : <div className="loading-state">Joining the watch party...</div>}
+    </main>
+  );
 }

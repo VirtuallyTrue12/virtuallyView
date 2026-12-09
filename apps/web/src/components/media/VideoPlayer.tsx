@@ -44,7 +44,7 @@ interface VideoPlayerProps {
   /** Watch together: what the others did, and a way to tell them what this viewer did. */
   party?: Pick<Party, 'remote' | 'onLocal' | 'onBuffering' | 'expected' | 'waitingFor' | 'reactions'>;
   /** Audio streams in the file; the menu appears only while converting. */
-  audioTracks?: Array<{ index: number; label: string; english?: boolean }>;
+  audioTracks?: Array<{ index: number; label: string; english?: boolean; foreign?: boolean }>;
   /** Picture-based subtitles (PGS, VobSub). They are drawn onto the video, so they need conversion. */
   imageSubtitles?: Array<{ index: number; label: string }>;
   /** Source height in pixels, to offer only lower qualities. */
@@ -370,7 +370,22 @@ export default function VideoPlayer({
   };
 
   // Picking a quality works the same from direct play: it switches to a conversion at that height.
-  const chooseQuality = (q: number) => restartWith(() => { if (q !== 0) setConverting(true); setQuality(q); });
+  const chooseQuality = (q: number) => {
+    // Auto on a file that plays as it is goes back to the file itself (it kept converting at full size), unless
+    // another audio track or picture subtitles still need the conversion.
+    const v = videoRef.current;
+    if (q === 0 && converting && !transcodeSrc && audioIndex === 0 && burnIndex < 0 && v) {
+      const at = position;
+      wantPlay.current = !v.paused || wantPlay.current;
+      v.addEventListener('loadedmetadata', () => { v.currentTime = at; }, { once: true });
+      setTime(at);
+      setWaiting(true);
+      setConverting(false);
+      setQuality(0);
+      return;
+    }
+    restartWith(() => { if (q !== 0) setConverting(true); setQuality(q); });
+  };
 
   const noteStall = () => {
     const now = Date.now();
@@ -568,13 +583,14 @@ export default function VideoPlayer({
   }, [volume, muted, rate, videoSrc]);
 
   // A film or episode in another language (a Bollywood film, say) with no English audio: English subtitles on by
-  // default, once both lists are known, unless the person has turned subtitles off. English audio needs none.
+  // default, once both lists are known, unless the person has turned subtitles off. English audio needs none, and
+  // neither does audio with no language tag (most of it is English: an English film came up with subtitles on).
   const subsChosenFor = useRef('');
   useEffect(() => {
     if (subsChosenFor.current === src || !audioTracks.length || !subtitles.length) return;
     subsChosenFor.current = src;
     const english = subtitles.findIndex(t => t.srclang === 'en' || /^english/i.test(t.label));
-    if (english >= 0 && !audioTracks.some(t => t.english) && !subsTurnedOff()) setSubIndex(english);
+    if (english >= 0 && audioTracks.some(t => t.foreign) && !audioTracks.some(t => t.english) && !subsTurnedOff()) setSubIndex(english);
   }, [src, audioTracks, subtitles]);
 
   // A device that struggles (TV browsers, no graphics acceleration): start at 720p, converted on the server,

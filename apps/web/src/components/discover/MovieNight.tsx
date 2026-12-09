@@ -41,7 +41,7 @@ export function MovieNight({ kind }: { kind: 'movie' | 'series' }) {
   if (document.documentElement.classList.contains('kids')) return null;
   return (
     <>
-      <button type="button" className="btn btn-secondary" onClick={show}><SvgIcon name="users" size={17} /> Movie night</button>
+      <button type="button" className="btn btn-secondary" onClick={show} aria-label="Movie night"><SvgIcon name="users" size={17} /> <span className="btn-label">Movie night</span></button>
       <Dialog open={open} onClose={() => setOpen(false)} title="Movie night" wide>
         <div className="mn">
           <p className="mn-help">Who is watching? Titles are picked so everyone is happy, not just one person. Kids profiles only get titles that suit them.</p>
