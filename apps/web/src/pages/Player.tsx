@@ -23,6 +23,8 @@ export default function Player() {
   const [subtitles, setSubtitles] = useState<SubtitleTrack[]>([]);
   const [playback, setPlayback] = useState<MediaPlaybackInfo | null>(null);
   const [infoDone, setInfoDone] = useState(false);
+  // The desktop and TV apps get the subtitle list with the title, so they wait for it.
+  const [subsDone, setSubsDone] = useState(false);
   const { onProgress } = useProgressSaver('movie', id);
   const [params] = useSearchParams();
   const partyCode = params.get('party');
@@ -43,7 +45,7 @@ export default function Player() {
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
-    setMovie(null); setError(null); setResumeStart(null); setPlayback(null); setInfoDone(false); setSubtitles([]);
+    setMovie(null); setError(null); setResumeStart(null); setPlayback(null); setInfoDone(false); setSubtitles([]); setSubsDone(false);
     api.movie(id).then(m => { if (!cancelled) setMovie(m); }).catch(err => { if (!cancelled) setError(err.message); });
     // Can this browser decode the file? If not, the server converts it live.
     api.mediaInfo(id).then(info => { if (!cancelled) setPlayback(info); }).catch(() => {}).finally(() => { if (!cancelled) setInfoDone(true); });
@@ -57,7 +59,8 @@ export default function Player() {
         const list = Array.isArray(res) ? res : res.subtitles;
         if (!cancelled && Array.isArray(list)) setSubtitles(list);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setSubsDone(true); });
     return () => { cancelled = true; };
   }, [id, fromStart]);
 
@@ -71,7 +74,7 @@ export default function Player() {
       </main>
     );
   }
-  if (!movie || !infoDone || resumeStart === null) {
+  if (!movie || !infoDone || resumeStart === null || (inNativeApp() && !subsDone)) {
     return <main className="page"><div className="loading-state">Loading player...</div></main>;
   }
   if (movie.status !== 'available') {

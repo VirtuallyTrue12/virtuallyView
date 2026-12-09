@@ -15,6 +15,12 @@ pub fn script(mpv: bool) -> String {
       kind: 'desktop',
       play: function (json) {{
         invoke('play', {{ payload: json }}).catch(function (e) {{ console.error('virtuallyView desktop: could not start the player', e); }});
+      }},
+      // Called by the app while mpv plays: the page holds the login cookie. With `back`, returns to the
+      // title's page once the last position has been saved (or after 2 s without an answer).
+      saveProgress: function (path, body, back) {{
+        var sent = body ? fetch(path, {{ method: 'POST', credentials: 'same-origin', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify(body) }}).catch(function () {{}}) : Promise.resolve();
+        if (back) Promise.race([sent, new Promise(function (r) {{ setTimeout(r, 2000); }})]).then(function () {{ location.replace(back); }});
       }}
     }};
   }}

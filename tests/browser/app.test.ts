@@ -591,6 +591,26 @@ describe('plays what the browser actually can, not just what the file name predi
     expect(plays[1]).toMatchObject({ burn: 1, start: 42 });
     await page.click('text=Stop on TV', { force: true });
   });
+
+  it('hands a film to the desktop app with its subtitles, even when the list arrives last', async () => {
+    const p = await ctx.newPage();
+    // The desktop app's bridge, as its init script defines it when mpv is installed.
+    await p.addInitScript(() => {
+      (window as unknown as { VVNative: unknown }).VVNative = { kind: 'desktop', play: (j: string) => { (window as unknown as { played: string }).played = j; } };
+    });
+    await p.route('**/api/movies/radarr-505', r => r.fulfill(json({ id: 'radarr-505', title: 'In mpv', year: 2020, status: 'available' })));
+    await p.route('**/api/stream/radarr-505/info', r => r.fulfill(json({ playable: true, transcodingAvailable: true, durationSeconds: 100, container: 'mkv', videoCodec: 'hevc', audioCodec: 'eac3', reason: null })));
+    await p.route('**/api/progress/movie/radarr-505', r => r.fulfill(json({ percent: 20, positionSeconds: 20 })));
+    await p.route('**/api/stream/radarr-505/subtitles', async r => { await new Promise(d => setTimeout(d, 800)); await r.fulfill(json({ subtitles: [{ src: '/api/stream/radarr-505/subtitle/en.srt', label: 'English', srclang: 'en' }] })); });
+    await p.route('**/api/stream-token', r => r.fulfill(json({ token: 't' })));
+    await p.goto(base + '/movies/radarr-505/play');
+    await p.waitForFunction(() => !!(window as unknown as { played?: string }).played, undefined, { timeout: 15_000 });
+    const sent = JSON.parse(await p.evaluate(() => (window as unknown as { played: string }).played));
+    expect(sent).toMatchObject({ title: 'In mpv', subtitle: '2020', startSeconds: 20, transcodeOffset: 20, mediaType: 'movie', mediaId: 'radarr-505', returnPath: '/movies/radarr-505' });
+    expect(sent.subtitles).toEqual([{ url: `${base}/api/stream/radarr-505/subtitle/en.srt?st=t`, label: 'English', lang: 'en' }]);
+    await expect.poll(() => p.locator('.player-intro-sub').textContent()).toContain('its own window');
+    await p.close();
+  });
 });
 
 describe('refresh button', () => {

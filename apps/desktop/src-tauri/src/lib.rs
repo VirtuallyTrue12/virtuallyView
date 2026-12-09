@@ -4,6 +4,7 @@
 
 mod bridge;
 mod config;
+mod mpv;
 mod player;
 
 use serde::Serialize;
@@ -178,7 +179,7 @@ pub fn run() {
                 .title("virtuallyView")
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(480.0, 360.0)
-                .initialization_script(&bridge::script(player::mpv_path().is_some()))
+                .initialization_script(bridge::script(player::mpv_path().is_some()))
                 .build()?;
             Ok(())
         })
